@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --primary: #e41f07;
+    --secondary: #ffa201;
+    --success: #1abe17;
+    --info: #2f80ed;
+    --warning: #f9b801;
+    --danger: #ef1e1e;
+    --heading-color: #1f2020;
+    --body-color: #707070;
+    --border-color: #e2e8f0;
+    --light-bg: #f7f8f9;
+  }
+
+  html,
+  body {
+    background-color: #f7f8f9;
+    color: #1f2020;
+    font-size: 13.5px;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.crms-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  box-shadow: 0px 4px 4px 0px rgba(219, 219, 219, 0.25);
+}
+
+.crms-topbar-btn {
+  background: #f7f8f9;
+  border: 1px solid #e8e8e8;
+  color: #1f2020;
+  border-radius: 6px;
+  box-shadow: 0px 4px 4px 0px rgba(219, 219, 219, 0.25);
+}
