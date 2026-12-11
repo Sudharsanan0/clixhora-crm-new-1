@@ -19,3 +19,5 @@ Then open `http://localhost:3000`.
 - **Core MVP Loop**: Meta Lead Ads → E.164 Phone De-duplication & DPDP Consent → Speed-to-Lead SLA → WhatsApp Click-to-Chat / One-Tap Call Log → Kanban Pipeline → Cost per Qualified Lead & CRM Revenue.
 - **Live Module Governance**: Super Admin Plan Defaults + Organization Module Overrides (with mandatory audit reasons) dynamically update tenant sidebars and route access.
 - **QA State & Mobile PWA Preview**: Toggle Loading, Empty, Permission Denied, Quota Exceeded, and 390px Mobile PWA layout directly in the header.
+## Team
+- Ajith: database and backend (Developer B)
