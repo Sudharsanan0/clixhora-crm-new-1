@@ -1,9 +1,0 @@
-{
-  "name": "Universal CRM SaaS",
-  "short_name": "UniCRM",
-  "description": "Lead-ad to revenue CRM with WhatsApp follow-up, speed-to-lead SLAs, Meta Ads Analyzer, and AI assistant.",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#4f46e5"
-}
