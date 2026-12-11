@@ -21,3 +21,4 @@ Then open `http://localhost:3000`.
 - **QA State & Mobile PWA Preview**: Toggle Loading, Empty, Permission Denied, Quota Exceeded, and 390px Mobile PWA layout directly in the header.
 ## Team
 - Ajith: database and backend (Developer B)
+- Sudha: frontend (Developer A)
