@@ -1,0 +1,178 @@
+import { useId, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Info, Shield } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+export interface LoginPageProps {
+  portalTitle: string;
+  subtitle: string;
+  badgeText: string;
+  emailPlaceholder: string;
+  noticeTitle: string;
+  noticeBody: string;
+  previewPortalPath: string;
+  previewPortalLabel: string;
+  mobileFirst?: boolean;
+}
+
+export function LoginPage({
+  portalTitle,
+  subtitle,
+  badgeText,
+  emailPlaceholder,
+  noticeTitle,
+  noticeBody,
+  previewPortalPath,
+  previewPortalLabel,
+  mobileFirst = false,
+}: LoginPageProps) {
+  const emailId = useId();
+  const passwordId = useId();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showNotConnectedNotice, setShowNotConnectedNotice] = useState(false);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setShowNotConnectedNotice(true);
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-slate-900 hover:text-blue-700"
+          >
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-950 text-xs font-bold text-white">
+              C
+            </span>
+            <span>Clixhora CRM</span>
+          </Link>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+            Stage 1 Static UI
+          </span>
+        </div>
+      </header>
+
+      <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
+        <div className="w-full max-w-md space-y-4">
+          <Card className="border-slate-200 bg-white shadow-sm">
+            <CardHeader className="space-y-2">
+              <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-slate-100">
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{badgeText}</span>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+                {portalTitle}
+              </h1>
+              <CardDescription className="text-slate-600">{subtitle}</CardDescription>
+            </CardHeader>
+
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <div className="space-y-2">
+                  <Label htmlFor={emailId}>Work email</Label>
+                  <Input
+                    id={emailId}
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    inputMode="email"
+                    placeholder={emailPlaceholder}
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className={mobileFirst ? 'h-12 text-base' : undefined}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor={passwordId}>Password</Label>
+                  <Input
+                    id={passwordId}
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    className={mobileFirst ? 'h-12 text-base' : undefined}
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  size={mobileFirst ? 'lg' : 'default'}
+                  className="w-full bg-slate-950 text-white hover:bg-slate-800"
+                >
+                  Sign in (Not connected yet)
+                </Button>
+
+                <p className="text-center text-xs text-slate-600">
+                  Authentication is not connected yet — Supabase login and role checks arrive in
+                  Stage 3.
+                </p>
+
+                {showNotConnectedNotice ? (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+                  >
+                    <p className="font-medium">Sign in is not connected yet (Stage 3).</p>
+                    <p className="mt-1 text-xs text-amber-900">
+                      This Stage 1 screen verifies the UI layout only. Use the Stage 1 layout
+                      preview link below to inspect the portal navigation.
+                    </p>
+                  </div>
+                ) : null}
+              </form>
+            </CardContent>
+
+            <CardFooter className="flex flex-col items-stretch gap-3 border-t border-slate-100 pt-4">
+              <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold text-slate-900">{noticeTitle}</p>
+                  <p className="mt-0.5 leading-relaxed text-slate-600">{noticeBody}</p>
+                </div>
+              </div>
+
+              <Link
+                to={previewPortalPath}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100"
+              >
+                <span>{previewPortalLabel}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </CardFooter>
+          </Card>
+
+          <nav
+            aria-label="Other portal logins"
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-600"
+          >
+            <Link to="/super-admin/login" className="hover:text-slate-950 hover:underline">
+              Super Admin Login
+            </Link>
+            <Link to="/organization/login" className="hover:text-slate-950 hover:underline">
+              Organization Login
+            </Link>
+            <Link to="/employee/login" className="hover:text-slate-950 hover:underline">
+              Employee Login
+            </Link>
+          </nav>
+        </div>
+      </main>
+    </div>
+  );
+}
