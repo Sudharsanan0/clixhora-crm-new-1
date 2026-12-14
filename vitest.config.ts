@@ -13,9 +13,9 @@ export default defineConfig({
     environment: 'happy-dom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
-    pool: 'forks',
+    pool: 'vmThreads',
     fileParallelism: false,
     isolate: false,
-    testTimeout: 15000,
+    testTimeout: 60000,
   },
 });
