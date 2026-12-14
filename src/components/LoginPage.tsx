@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Info, Shield } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Info, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -22,6 +22,8 @@ export interface LoginPageProps {
   previewPortalPath: string;
   previewPortalLabel: string;
   mobileFirst?: boolean;
+  forgotPasswordPath?: string;
+  startTrialPath?: string;
 }
 
 export function LoginPage({
@@ -34,11 +36,14 @@ export function LoginPage({
   previewPortalPath,
   previewPortalLabel,
   mobileFirst = false,
+  forgotPasswordPath,
+  startTrialPath,
 }: LoginPageProps) {
   const emailId = useId();
   const passwordId = useId();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [showNotConnectedNotice, setShowNotConnectedNotice] = useState(false);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -97,17 +102,42 @@ export function LoginPage({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor={passwordId}>Password</Label>
-                  <Input
-                    id={passwordId}
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    className={mobileFirst ? 'h-12 text-base' : undefined}
-                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor={passwordId}>Password</Label>
+                    {forgotPasswordPath ? (
+                      <Link
+                        to={forgotPasswordPath}
+                        className="text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    ) : null}
+                  </div>
+                  <div className="relative">
+                    <Input
+                      id={passwordId}
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      className={mobileFirst ? 'h-12 pr-11 text-base' : 'pr-11'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-md text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 <Button
@@ -117,6 +147,18 @@ export function LoginPage({
                 >
                   Sign in (Not connected yet)
                 </Button>
+
+                {startTrialPath ? (
+                  <p className="text-center text-sm text-slate-600">
+                    New to Clixhora?{' '}
+                    <Link
+                      to={startTrialPath}
+                      className="font-medium text-blue-700 hover:text-blue-800 hover:underline"
+                    >
+                      Start free trial
+                    </Link>
+                  </p>
+                ) : null}
 
                 <p className="text-center text-xs text-slate-600">
                   Authentication is not connected yet — Supabase login and role checks arrive in
@@ -157,6 +199,7 @@ export function LoginPage({
             </CardFooter>
           </Card>
 
+          {/* TODO(Stage 3): Remove the footer link to Super Admin Login from the organization and employee login pages. */}
           <nav
             aria-label="Other portal logins"
             className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-600"

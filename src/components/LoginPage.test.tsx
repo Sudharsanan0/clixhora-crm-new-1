@@ -17,7 +17,12 @@ describe('Stage 1 login pages', () => {
 
     expect(screen.getByRole('heading', { name: 'Super Admin Login' })).toBeInTheDocument();
     expect(screen.getByLabelText(/work email/i)).toHaveAttribute('type', 'email');
-    expect(screen.getByLabelText(/password/i)).toHaveAttribute('type', 'password');
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    expect(passwordInput).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: /show password/i }));
+    expect(passwordInput).toHaveAttribute('type', 'text');
+    await user.click(screen.getByRole('button', { name: /hide password/i }));
+    expect(passwordInput).toHaveAttribute('type', 'password');
     expect(screen.queryByRole('link', { name: /sign up/i })).not.toBeInTheDocument();
     expect(screen.getByText(/mfa required/i)).toBeInTheDocument();
 
@@ -27,7 +32,7 @@ describe('Stage 1 login pages', () => {
     );
   });
 
-  it('renders Organization Admin login with Stage 3 notice and preview link', () => {
+  it('renders Organization Admin login with Stage 3 notice, forgot password, free trial, and preview link', () => {
     render(
       <MemoryRouter>
         <OrganizationLoginPage />
@@ -37,6 +42,14 @@ describe('Stage 1 login pages', () => {
     expect(
       screen.getByRole('heading', { name: 'Organization Admin Login' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /forgot password\?/i })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
+    expect(screen.getByRole('link', { name: /start free trial/i })).toHaveAttribute(
+      'href',
+      '/start-free-trial',
+    );
     expect(
       screen.getByRole('link', { name: /preview organization admin layout/i }),
     ).toHaveAttribute('href', '/organization');
@@ -51,6 +64,10 @@ describe('Stage 1 login pages', () => {
 
     expect(screen.getByRole('heading', { name: 'Employee Login' })).toBeInTheDocument();
     expect(screen.getByText(/invite-only access/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /forgot password\?/i })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
     expect(screen.queryByRole('link', { name: /sign up/i })).not.toBeInTheDocument();
   });
 });

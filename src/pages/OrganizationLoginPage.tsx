@@ -11,6 +11,8 @@ export function OrganizationLoginPage() {
       noticeBody="Self-serve organization creation, trial provisioning, and role checks will be connected in Stage 3."
       previewPortalPath="/organization"
       previewPortalLabel="Preview Organization Admin layout"
+      forgotPasswordPath="/forgot-password"
+      startTrialPath="/start-free-trial"
     />
   );
 }

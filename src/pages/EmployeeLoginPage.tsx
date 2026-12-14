@@ -11,6 +11,7 @@ export function EmployeeLoginPage() {
       noticeBody="Employees join only via an invite from their Organization Admin. No public sign-up is available."
       previewPortalPath="/employee"
       previewPortalLabel="Preview Employee layout"
+      forgotPasswordPath="/forgot-password"
       mobileFirst
     />
   );
