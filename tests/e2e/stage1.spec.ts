@@ -88,6 +88,11 @@ test.describe('Stage 1 logins and portal layouts', () => {
     await expect(page).toHaveURL('/start-free-trial');
     await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Start free trial' })).toBeVisible();
+
+    await page.goto('/employee/login');
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await expect(page).toHaveURL('/forgot-password');
+    await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
   });
 
   test('Super Admin and Organization Admin portals adapt cleanly between desktop sidebar and 390px drawer', async ({
