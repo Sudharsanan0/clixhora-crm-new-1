@@ -34,10 +34,31 @@ test.describe('Stage 1 logins and portal layouts', () => {
       await page.goto(loginCase.path);
       await expect(page.getByRole('heading', { name: loginCase.heading })).toBeVisible();
       await expect(page.getByLabel('Work email')).toBeVisible();
-      await expect(page.getByLabel('Password')).toBeVisible();
+      const passwordInput = page.getByLabel('Password', { exact: true });
+      await expect(passwordInput).toBeVisible();
+      await expect(passwordInput).toHaveAttribute('type', 'password');
+      await page.getByRole('button', { name: 'Show password' }).click();
+      await expect(passwordInput).toHaveAttribute('type', 'text');
+      await page.getByRole('button', { name: 'Hide password' }).click();
+      await expect(passwordInput).toHaveAttribute('type', 'password');
 
       if (loginCase.forbidSignUp) {
         await expect(page.getByRole('link', { name: /sign up/i })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: /start free trial/i })).toHaveCount(0);
+      } else {
+        const forgotLink = page.getByRole('link', { name: 'Forgot password?' });
+        await expect(forgotLink).toBeVisible();
+        await expect(forgotLink).toHaveAttribute('href', '/forgot-password');
+
+        const trialLink = page.getByRole('link', { name: 'Start free trial' });
+        await expect(trialLink).toBeVisible();
+        await expect(trialLink).toHaveAttribute('href', '/start-free-trial');
+      }
+
+      if (loginCase.path === '/employee/login') {
+        const forgotLink = page.getByRole('link', { name: 'Forgot password?' });
+        await expect(forgotLink).toBeVisible();
+        await expect(forgotLink).toHaveAttribute('href', '/forgot-password');
       }
 
       await page.getByRole('button', { name: /sign in/i }).click();
@@ -51,6 +72,22 @@ test.describe('Stage 1 logins and portal layouts', () => {
         });
       }
     }
+  });
+
+  test('Organization login Forgot password and Start free trial links open Stage 3 placeholder pages', async ({
+    page,
+  }) => {
+    await page.goto('/organization/login');
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await expect(page).toHaveURL('/forgot-password');
+    await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Forgot password' })).toBeVisible();
+
+    await page.goto('/organization/login');
+    await page.getByRole('link', { name: 'Start free trial' }).click();
+    await expect(page).toHaveURL('/start-free-trial');
+    await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Start free trial' })).toBeVisible();
   });
 
   test('Super Admin and Organization Admin portals adapt cleanly between desktop sidebar and 390px drawer', async ({

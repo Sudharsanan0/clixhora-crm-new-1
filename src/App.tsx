@@ -12,6 +12,7 @@ import { SuperAdminLayout } from '@/layouts/SuperAdminLayout';
 import { EmployeeLoginPage } from '@/pages/EmployeeLoginPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { OrganizationLoginPage } from '@/pages/OrganizationLoginPage';
+import { Stage3PlaceholderPage } from '@/pages/Stage3PlaceholderPage';
 import { SuperAdminLoginPage } from '@/pages/SuperAdminLoginPage';
 
 function renderPortalRoutes(config: PortalNavigationConfig) {
@@ -70,6 +71,24 @@ export function AppRoutes() {
       <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
       <Route path="/organization/login" element={<OrganizationLoginPage />} />
       <Route path="/employee/login" element={<EmployeeLoginPage />} />
+      <Route
+        path="/forgot-password"
+        element={
+          <Stage3PlaceholderPage
+            title="Forgot password"
+            description="Self-service password reset is coming in Stage 3."
+          />
+        }
+      />
+      <Route
+        path="/start-free-trial"
+        element={
+          <Stage3PlaceholderPage
+            title="Start free trial"
+            description="Self-serve organization signup and 14-day free trial provisioning are coming in Stage 3."
+          />
+        }
+      />
 
       <Route path="/super-admin" element={<SuperAdminLayout />}>
         {renderPortalRoutes(SUPER_ADMIN_NAVIGATION)}
