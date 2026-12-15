@@ -69,3 +69,21 @@ Sudha connects directly to the online `clixhora-dev` project (Mumbai, `ap-south-
 
 - **Never commit `.env.local`** — `.gitignore` ignores `.env` and `.env.*` while allowing `.env.example` (variable names only, no values).
 - **Never run `npx supabase db reset --linked` or `npx supabase db push`** without coordinating with your teammate first, as those commands modify the shared online `clixhora-dev` database.
+
+---
+
+## 6. Creating the First Platform Admin (Super Admin) Manually
+
+Nobody can promote themselves to a platform admin through the app (`platform_users` has no `INSERT` policy for `authenticated`). The first Super Admin must be created manually by a human in the **Supabase Dashboard → SQL Editor** after that person signs up or is invited in **Authentication → Users** (and enrolls TOTP MFA so their session reaches `aal2`):
+
+```sql
+-- Run ONLY in the Supabase Dashboard SQL Editor (never in app code or migrations).
+-- Replace the email with the real Clixhora founder/admin email after their auth user exists.
+insert into public.platform_users (user_id, platform_role)
+select id, 'owner'
+from auth.users
+where email = 'founder@clixhora.com';
+```
+
+> **Warning:** Double-check the email address before running this SQL. A `platform_users` row with `owner` grants cross-tenant Super Admin access once the user verifies MFA (`aal2`).
+
