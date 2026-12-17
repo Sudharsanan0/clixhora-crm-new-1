@@ -9,11 +9,17 @@ revoke all on function public.set_updated_at() from public, anon, authenticated;
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 revoke all on function public.prevent_audit_log_mutation() from public, anon, authenticated;
 
+-- Defense-in-depth: revoke unused table write grants where no RLS write policy permits them.
+revoke insert, delete on table public.profiles from authenticated;
+revoke delete on table public.organization_memberships from authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 1. Helper functions
 -- ---------------------------------------------------------------------------
 
 -- Returns true only when the caller is in platform_users AND has an MFA-verified session (aal2).
+-- Note for Stage 4: before enabling Super Admin UI writes, enforce platform_role checks
+-- (e.g. restricting 'readonly' / 'support' from write policies on organizations/plans).
 create or replace function public.is_platform_admin()
 returns boolean
 language sql
@@ -295,7 +301,7 @@ create policy memberships_insert_org_admin
       select 1
       from public.roles r
       where r.id = role_id
-        and r.organization_id = organization_id
+        and r.organization_id = organization_memberships.organization_id
     )
     and (
       department_id is null
@@ -303,7 +309,7 @@ create policy memberships_insert_org_admin
         select 1
         from public.departments d
         where d.id = department_id
-          and d.organization_id = organization_id
+          and d.organization_id = organization_memberships.organization_id
       )
     )
   );
@@ -319,7 +325,7 @@ create policy memberships_update_org_admin
       select 1
       from public.roles r
       where r.id = role_id
-        and r.organization_id = organization_id
+        and r.organization_id = organization_memberships.organization_id
     )
     and (
       department_id is null
@@ -327,7 +333,7 @@ create policy memberships_update_org_admin
         select 1
         from public.departments d
         where d.id = department_id
-          and d.organization_id = organization_id
+          and d.organization_id = organization_memberships.organization_id
       )
     )
   );

@@ -254,9 +254,9 @@ select is_empty(
   $$ update public.organization_memberships set status = 'deactivated' where organization_id = '11111111-1111-4111-8111-111111111102' returning 1 $$,
   'Test Realty admin cannot UPDATE Test Academy membership'
 );
-select is_empty(
-  $$ delete from public.organization_memberships where organization_id = '11111111-1111-4111-8111-111111111102' returning 1 $$,
-  'Test Realty admin cannot DELETE Test Academy membership'
+select throws_ok(
+  $$ delete from public.organization_memberships where organization_id = '11111111-1111-4111-8111-111111111102' $$,
+  '42501', null, 'Test Realty admin cannot DELETE Test Academy membership'
 );
 
 -- 9. audit_logs: Test Academy hidden, direct INSERT blocked, log_audit for Academy blocked
