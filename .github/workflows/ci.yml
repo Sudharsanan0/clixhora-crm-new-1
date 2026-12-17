@@ -36,6 +36,14 @@ jobs:
       - name: Run pgTAP database tests
         run: npx supabase test db
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Run Edge Function Deno tests
+        run: deno test --allow-env supabase/functions/
+
       - name: Lint
         run: npm run lint
 
