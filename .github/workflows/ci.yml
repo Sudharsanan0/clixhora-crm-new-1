@@ -42,7 +42,7 @@ jobs:
           deno-version: v2.x
 
       - name: Run Edge Function Deno tests
-        run: deno test --allow-env supabase/functions/
+        run: deno test --no-lock --allow-env supabase/functions/
 
       - name: Lint
         run: npm run lint
