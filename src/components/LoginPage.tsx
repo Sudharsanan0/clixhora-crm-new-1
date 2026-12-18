@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Info, Shield } from 'lucide-react';
+import { BrandLogo } from '@/components/BrandLogo';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -52,36 +54,36 @@ export function LoginPage({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-slate-900 hover:text-blue-700"
+            className="inline-flex items-center rounded-md py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3FD6]"
           >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-slate-950 text-xs font-bold text-white">
-              C
-            </span>
-            <span>Clixhora CRM</span>
+            <BrandLogo className="h-10 w-auto object-contain sm:h-12" />
           </Link>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-            Stage 1 Static UI
-          </span>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              Stage 1 Static UI
+            </span>
+          </div>
         </div>
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
         <div className="w-full max-w-md space-y-4">
-          <Card className="border-slate-200 bg-white shadow-sm">
+          <Card className="border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <CardHeader className="space-y-2">
-              <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-slate-100">
+              <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#6B3FD6] px-3 py-1 text-xs font-medium text-white">
                 <Shield className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{badgeText}</span>
               </div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
                 {portalTitle}
               </h1>
-              <CardDescription className="text-slate-600">{subtitle}</CardDescription>
+              <CardDescription className="text-slate-600 dark:text-slate-300">{subtitle}</CardDescription>
             </CardHeader>
 
             <CardContent>
@@ -107,7 +109,7 @@ export function LoginPage({
                     {forgotPasswordPath ? (
                       <Link
                         to={forgotPasswordPath}
-                        className="text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline"
+                        className="text-xs font-medium text-[#6B3FD6] hover:text-[#5831B8] hover:underline dark:text-purple-300 dark:hover:text-purple-200"
                       >
                         Forgot password?
                       </Link>
@@ -129,7 +131,7 @@ export function LoginPage({
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       aria-pressed={showPassword}
-                      className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-md text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-md text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-slate-300 dark:hover:text-white"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -143,24 +145,24 @@ export function LoginPage({
                 <Button
                   type="submit"
                   size={mobileFirst ? 'lg' : 'default'}
-                  className="w-full bg-slate-950 text-white hover:bg-slate-800"
+                  className="w-full bg-[#6B3FD6] text-white hover:bg-[#5831B8]"
                 >
                   Sign in (Not connected yet)
                 </Button>
 
                 {startTrialPath ? (
-                  <p className="text-center text-sm text-slate-600">
+                  <p className="text-center text-sm text-slate-600 dark:text-slate-200">
                     New to Clixhora?{' '}
                     <Link
                       to={startTrialPath}
-                      className="font-medium text-blue-700 hover:text-blue-800 hover:underline"
+                      className="font-medium text-[#6B3FD6] hover:text-[#5831B8] hover:underline dark:text-purple-300 dark:hover:text-purple-200"
                     >
                       Start free trial
                     </Link>
                   </p>
                 ) : null}
 
-                <p className="text-center text-xs text-slate-600">
+                <p className="text-center text-xs text-slate-600 dark:text-slate-200">
                   Authentication is not connected yet — Supabase login and role checks arrive in
                   Stage 3.
                 </p>
@@ -180,18 +182,18 @@ export function LoginPage({
               </form>
             </CardContent>
 
-            <CardFooter className="flex flex-col items-stretch gap-3 border-t border-slate-100 pt-4">
-              <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+            <CardFooter className="flex flex-col items-stretch gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-300" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold text-slate-900">{noticeTitle}</p>
-                  <p className="mt-0.5 leading-relaxed text-slate-600">{noticeBody}</p>
+                  <p className="font-semibold text-slate-900 dark:text-white">{noticeTitle}</p>
+                  <p className="mt-0.5 leading-relaxed text-slate-600 dark:text-slate-200">{noticeBody}</p>
                 </div>
               </div>
 
               <Link
                 to={previewPortalPath}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 <span>{previewPortalLabel}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -202,15 +204,15 @@ export function LoginPage({
           {/* TODO(Stage 3): Remove the footer link to Super Admin Login from the organization and employee login pages. */}
           <nav
             aria-label="Other portal logins"
-            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-600"
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-200"
           >
-            <Link to="/super-admin/login" className="hover:text-slate-950 hover:underline">
+            <Link to="/super-admin/login" className="hover:text-slate-950 hover:underline dark:hover:text-white">
               Super Admin Login
             </Link>
-            <Link to="/organization/login" className="hover:text-slate-950 hover:underline">
+            <Link to="/organization/login" className="hover:text-slate-950 hover:underline dark:hover:text-white">
               Organization Login
             </Link>
-            <Link to="/employee/login" className="hover:text-slate-950 hover:underline">
+            <Link to="/employee/login" className="hover:text-slate-950 hover:underline dark:hover:text-white">
               Employee Login
             </Link>
           </nav>

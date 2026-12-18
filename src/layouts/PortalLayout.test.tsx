@@ -65,4 +65,40 @@ describe('Portal layouts and routing', () => {
     await user.click(within(drawer).getByRole('button', { name: 'Close navigation menu' }));
     expect(screen.queryByLabelText('Employee Portal mobile drawer')).not.toBeInTheDocument();
   });
+
+  it('gives desktop sidebar and main dashboard separate scroll containers', () => {
+    render(
+      <MemoryRouter initialEntries={['/super-admin']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const sidebar = screen.getByLabelText('Super Admin sidebar');
+    const sidebarNav = within(sidebar).getByRole('navigation', {
+      name: 'Super Admin navigation',
+    });
+    const main = screen.getByRole('main');
+
+    expect(sidebarNav).toHaveClass('overflow-y-auto');
+    expect(main).toHaveClass('md:overflow-y-auto');
+  });
+
+  it('toggles between light mode and dark mode from the portal header', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/super-admin']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const toDarkBtn = screen.getByRole('button', { name: 'Switch to dark mode' });
+    expect(document.documentElement).not.toHaveClass('dark');
+
+    await user.click(toDarkBtn);
+    expect(document.documentElement).toHaveClass('dark');
+
+    const toLightBtn = screen.getByRole('button', { name: 'Switch to light mode' });
+    await user.click(toLightBtn);
+    expect(document.documentElement).not.toHaveClass('dark');
+  });
 });

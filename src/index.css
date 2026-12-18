@@ -1,11 +1,14 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -13,6 +16,9 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-cream: var(--cream);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -25,29 +31,67 @@
 }
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --primary: #0f172a;
-  --primary-foreground: #f8fafc;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --accent: #e2e8f0;
-  --accent-foreground: #0f172a;
+  --background: #FAF9FC;
+  --foreground: #252238;
+  --card: #FFFFFF;
+  --card-foreground: #252238;
+  --primary: #6B3FD6;
+  --primary-hover: #5831B8;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F5F1FA;
+  --secondary-foreground: #252238;
+  --muted: #F5F1FA;
+  --muted-foreground: #777486;
+  --accent: #F5F1FA;
+  --accent-foreground: #252238;
+  --cream: #F5F1FA;
+  --gold: #E5B85C;
+  --gold-foreground: #252238;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #2563eb;
+  --border: #E9E5EF;
+  --input: #E9E5EF;
+  --ring: #6B3FD6;
   --radius: 0.625rem;
+}
+
+.dark {
+  --background: #13111E;
+  --foreground: #FAF9FC;
+  --card: #1B1829;
+  --card-foreground: #FAF9FC;
+  --primary: #6B3FD6;
+  --primary-hover: #7D54E0;
+  --primary-foreground: #FFFFFF;
+  --secondary: #252238;
+  --secondary-foreground: #FAF9FC;
+  --muted: #252238;
+  --muted-foreground: #B6B2C6;
+  --accent: #252238;
+  --accent-foreground: #FAF9FC;
+  --cream: #221E33;
+  --gold: #E5B85C;
+  --gold-foreground: #252238;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #312C47;
+  --input: #3D3759;
+  --ring: #6B3FD6;
 }
 
 @layer base {
   * {
     @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   body {
@@ -58,5 +102,116 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition-duration: 0s !important;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes landingFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes landingDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes landingFloatSubtle {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes brandMarquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes roadmapMarqueeRight {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-hero-in {
+  animation: landingFadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-dropdown-in {
+  animation: landingDropdownIn 0.18s ease-out both;
+}
+
+.animate-float-subtle {
+  animation: landingFloatSubtle 5s ease-in-out infinite;
+}
+
+.animate-brand-marquee {
+  animation: brandMarquee 28s linear infinite;
+}
+
+.animate-ecosystem-marquee {
+  animation: brandMarquee 48s linear infinite;
+}
+
+.animate-roadmap-left {
+  animation: brandMarquee 70s linear infinite;
+}
+
+.animate-roadmap-right {
+  animation: roadmapMarqueeRight 80s linear infinite;
+}
+
+.marquee-container:hover .animate-brand-marquee,
+.marquee-container:hover .animate-ecosystem-marquee,
+.marquee-container:hover .animate-roadmap-left,
+.marquee-container:hover .animate-roadmap-right {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-in,
+  .animate-dropdown-in,
+  .animate-float-subtle,
+  .animate-brand-marquee,
+  .animate-ecosystem-marquee,
+  .animate-roadmap-left,
+  .animate-roadmap-right {
+    animation: none !important;
   }
 }
