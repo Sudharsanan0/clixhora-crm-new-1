@@ -3,6 +3,7 @@ import {
   handleInviteEmployee,
   parseAllowedOrigins,
   type InviteAdminClient,
+  type InviteAnonClient,
   type InviteCallerClient,
 } from "./handler.ts";
 
@@ -33,6 +34,11 @@ Deno.serve(async (req: Request) => {
       return createClient(supabaseUrl, supabaseServiceRoleKey, {
         auth: { persistSession: false, autoRefreshToken: false },
       }) as unknown as InviteAdminClient;
+    },
+    createAnonClient(): InviteAnonClient {
+      return createClient(supabaseUrl, supabaseAnonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }) as unknown as InviteAnonClient;
     },
   });
 });

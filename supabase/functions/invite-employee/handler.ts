@@ -79,6 +79,31 @@ export interface InviteCallerClient {
   ): Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
 }
 
+export interface InviteAnonClient {
+  auth: {
+    signInWithOtp(params: {
+      email: string;
+      options?: { shouldCreateUser?: boolean; emailRedirectTo?: string };
+    }): Promise<{
+      data: unknown;
+      error: { message: string; status?: number } | null;
+    }>;
+  };
+}
+
+export interface InviteAdminTableQuery {
+  select(columns: string): {
+    eq(col: string, val: unknown): {
+      eq(col2: string, val2: unknown): {
+        maybeSingle(): Promise<{
+          data: Record<string, unknown> | null;
+          error: { message: string; code?: string } | null;
+        }>;
+      };
+    };
+  };
+}
+
 export interface InviteAdminClient {
   auth: {
     admin: {
@@ -89,11 +114,7 @@ export interface InviteAdminClient {
         data: { user: { id: string; email?: string | null } | null };
         error: { message: string; status?: number } | null;
       }>;
-      generateLink?(params: {
-        type: "magiclink";
-        email: string;
-        options?: { redirectTo?: string };
-      }): Promise<{
+      deleteUser?(userId: string): Promise<{
         data: unknown;
         error: { message: string; status?: number } | null;
       }>;
@@ -103,7 +124,7 @@ export interface InviteAdminClient {
     fn: string,
     args: Record<string, unknown>,
   ): Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
-  from?(table: string): unknown;
+  from?(table: string): InviteAdminTableQuery | Record<string, unknown>;
 }
 
 export interface InviteDeps {
@@ -111,6 +132,7 @@ export interface InviteDeps {
   allowedOrigins?: string[];
   createCallerClient(authHeader: string): InviteCallerClient;
   createAdminClient(): InviteAdminClient;
+  createAnonClient?(): InviteAnonClient;
 }
 
 function jsonResponse(
@@ -130,6 +152,13 @@ function jsonResponse(
 function logFailure(stage: string, detail?: string | number | null): void {
   // Never log secrets, authorization tokens, or user email addresses.
   console.error("[invite-employee]", { stage, detail: detail ?? "none" });
+}
+
+function roleMatchesPortal(roleKey: string, portalType: string): boolean {
+  if (roleKey === "owner" || roleKey === "admin") {
+    return portalType === "admin";
+  }
+  return portalType === "employee";
 }
 
 export async function handleInviteEmployee(
@@ -208,10 +237,7 @@ export async function handleInviteEmployee(
   if (!ALLOWED_PORTALS.has(portalType)) {
     return jsonResponse(400, { error: MSG_UNABLE }, cors.headers);
   }
-  if (
-    (roleKey === "admin" && portalType !== "admin") ||
-    (roleKey !== "admin" && portalType !== "employee")
-  ) {
+  if (!roleMatchesPortal(roleKey, portalType)) {
     return jsonResponse(400, { error: MSG_UNABLE }, cors.headers);
   }
 
@@ -229,9 +255,38 @@ export async function handleInviteEmployee(
     return jsonResponse(403, { error: MSG_UNABLE }, cors.headers);
   }
 
-  if (typeof adminClient.rpc !== "function") {
-    logFailure("admin_rpc_unavailable");
+  if (typeof adminClient.rpc !== "function" || typeof adminClient.from !== "function") {
+    logFailure("admin_client_unavailable");
     return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+  }
+
+  // FIX 2a: Validate roleKey exists in public.roles for organizationId and matches portalType
+  // BEFORE any auth user creation or email send.
+  const rolesTable = adminClient.from("roles") as InviteAdminTableQuery;
+  if (typeof rolesTable?.select !== "function") {
+    logFailure("roles_query_unavailable");
+    return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+  }
+
+  const { data: roleRow, error: roleLookupError } = await rolesTable
+    .select("id, key")
+    .eq("organization_id", organizationId)
+    .eq("key", roleKey)
+    .maybeSingle();
+
+  if (roleLookupError) {
+    logFailure("role_lookup_failed", roleLookupError.code);
+    return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+  }
+  if (
+    !roleRow ||
+    typeof roleRow.id !== "string" ||
+    typeof roleRow.key !== "string" ||
+    roleRow.key === "owner" ||
+    !roleMatchesPortal(roleRow.key, portalType)
+  ) {
+    logFailure("invalid_role_for_org_or_portal");
+    return jsonResponse(400, { error: MSG_UNABLE }, cors.headers);
   }
 
   const cleanSiteUrl = deps.siteUrl.replace(/\/+$/, "");
@@ -249,28 +304,126 @@ export async function handleInviteEmployee(
     return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
   }
 
-  let targetUserId = typeof foundUserId === "string" && foundUserId.length > 0
-    ? foundUserId
-    : null;
-  const userAlreadyExisted = targetUserId !== null;
+  const existingUserId =
+    typeof foundUserId === "string" && foundUserId.length > 0 ? foundUserId : null;
 
-  if (!userAlreadyExisted) {
-    const { data: inviteData, error: inviteError } =
-      await adminClient.auth.admin.inviteUserByEmail(email, { redirectTo });
+  // Step 2: Existing auth user flow (no inviteUserByEmail, no deleteUser on failure).
+  if (existingUserId !== null) {
+    const membershipsTable = adminClient.from(
+      "organization_memberships",
+    ) as InviteAdminTableQuery;
+    const { data: existingMembership, error: membershipLookupError } =
+      await membershipsTable
+        .select("id, status")
+        .eq("organization_id", organizationId)
+        .eq("user_id", existingUserId)
+        .maybeSingle();
 
-    if (inviteError || !inviteData.user) {
-      logFailure("invite_user_by_email_failed", inviteError?.status);
+    if (membershipLookupError) {
+      logFailure("membership_lookup_failed", membershipLookupError.code);
       return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
     }
-    targetUserId = inviteData.user.id;
+
+    if (typeof deps.createAnonClient !== "function") {
+      logFailure("anon_client_unavailable");
+      return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+    }
+
+    let anonClient: InviteAnonClient;
+    try {
+      anonClient = deps.createAnonClient();
+    } catch {
+      logFailure("anon_client_init_failed");
+      return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+    }
+
+    // FIX 2c: Re-inviting an 'invited' member resends the sign-in email without creating a duplicate row.
+    if (existingMembership) {
+      if (existingMembership.status !== "invited" || typeof existingMembership.id !== "string") {
+        return jsonResponse(409, { error: MSG_ALREADY_MEMBER }, cors.headers);
+      }
+
+      const { error: resendError } = await anonClient.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+      });
+      if (resendError) {
+        logFailure("resend_otp_failed", resendError.status);
+        return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+      }
+
+      return jsonResponse(
+        201,
+        {
+          message: MSG_INVITATION_SENT,
+          membershipId: existingMembership.id,
+          organizationId,
+          roleKey,
+          portalType,
+          status: "invited",
+        },
+        cors.headers,
+      );
+    }
+
+    const { data: membershipId, error: createError } = await adminClient.rpc(
+      "create_invited_membership",
+      {
+        p_org: organizationId,
+        p_user: existingUserId,
+        p_role_key: roleKey,
+        p_portal_type: portalType,
+        p_invited_by: callerUserId,
+      },
+    );
+
+    if (createError || typeof membershipId !== "string" || membershipId.length === 0) {
+      if (createError?.message?.includes("ALREADY_WORKSPACE_MEMBER")) {
+        return jsonResponse(409, { error: MSG_ALREADY_MEMBER }, cors.headers);
+      }
+      logFailure("create_invited_membership_failed", createError?.code);
+      return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+    }
+
+    // FIX 1: Actually send sign-in OTP/magic-link email via anon client (never generateLink).
+    const { error: otpError } = await anonClient.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+    });
+    if (otpError) {
+      logFailure("send_otp_failed", otpError.status);
+      return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+    }
+
+    return jsonResponse(
+      201,
+      {
+        message: MSG_INVITATION_SENT,
+        membershipId,
+        organizationId,
+        roleKey,
+        portalType,
+        status: "invited",
+      },
+      cors.headers,
+    );
   }
 
-  // Step 2: Atomically insert/re-invite membership + audit log in one SQL transaction.
+  // Step 3: Brand-new auth user flow (inviteUserByEmail + create_invited_membership + rollback deleteUser on failure).
+  const { data: inviteData, error: inviteError } =
+    await adminClient.auth.admin.inviteUserByEmail(email, { redirectTo });
+
+  if (inviteError || !inviteData.user) {
+    logFailure("invite_user_by_email_failed", inviteError?.status);
+    return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+  }
+  const newUserId = inviteData.user.id;
+
   const { data: membershipId, error: createError } = await adminClient.rpc(
     "create_invited_membership",
     {
       p_org: organizationId,
-      p_user: targetUserId,
+      p_user: newUserId,
       p_role_key: roleKey,
       p_portal_type: portalType,
       p_invited_by: callerUserId,
@@ -278,24 +431,23 @@ export async function handleInviteEmployee(
   );
 
   if (createError || typeof membershipId !== "string" || membershipId.length === 0) {
+    // FIX 2b: Compensating delete of the brand-new auth user so no orphan user remains.
+    if (typeof adminClient.auth.admin.deleteUser === "function") {
+      try {
+        const { error: deleteError } = await adminClient.auth.admin.deleteUser(newUserId);
+        if (deleteError) {
+          logFailure("rollback_delete_user_failed", deleteError.status);
+        }
+      } catch {
+        logFailure("rollback_delete_user_threw");
+      }
+    }
+
     if (createError?.message?.includes("ALREADY_WORKSPACE_MEMBER")) {
       return jsonResponse(409, { error: MSG_ALREADY_MEMBER }, cors.headers);
     }
     logFailure("create_invited_membership_failed", createError?.code);
     return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
-  }
-
-  // Step 3: Existing user (not yet in this org) receives a sign-in magic link instead of inviteUserByEmail.
-  if (userAlreadyExisted && typeof adminClient.auth.admin.generateLink === "function") {
-    const { error: linkError } = await adminClient.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-      options: { redirectTo },
-    });
-    if (linkError) {
-      logFailure("generate_magic_link_failed", linkError.status);
-      return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
-    }
   }
 
   // Response intentionally omits user existence details, email, tokens, or secrets.
