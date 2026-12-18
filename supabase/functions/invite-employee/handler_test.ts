@@ -9,6 +9,7 @@ import {
   MSG_UNABLE,
   parseAllowedOrigins,
   type InviteAdminClient,
+  type InviteAnonClient,
   type InviteCallerClient,
   type InviteDeps,
 } from "./handler.ts";
@@ -24,21 +25,116 @@ interface MockOptions {
   callerUser?: { id: string; email?: string } | null;
   callerError?: { message: string } | null;
   adminOrgs?: Set<string>;
+  orgRoles?: Record<string, string[]>;
   existingUserIdByEmail?: Record<string, string>;
-  alreadyMemberUserIds?: Set<string>;
+  existingMemberships?: Array<{ id: string; organization_id: string; user_id: string; status: string }>;
   createMembershipRpcError?: { message: string; code?: string } | null;
+  otpError?: { message: string; status?: number } | null;
   allowedOrigins?: string[];
 }
 
 function makeDeps(opts: MockOptions = {}) {
   const invitedCalls: Array<{ email: string; redirectTo?: string }> = [];
-  const magicLinkCalls: Array<{ type: string; email: string; redirectTo?: string }> = [];
+  const deleteUserCalls: string[] = [];
+  const signInWithOtpCalls: Array<{
+    email: string;
+    shouldCreateUser?: boolean;
+    emailRedirectTo?: string;
+  }> = [];
   const adminRpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
-  const fromCalls: string[] = [];
+  const memberships = [...(opts.existingMemberships ?? [])];
 
   const adminOrgs = opts.adminOrgs ?? new Set([ORG_A]);
+  const orgRoles = opts.orgRoles ?? {
+    [ORG_A]: ["owner", "admin", "manager", "sales_executive", "viewer"],
+    [ORG_B]: ["owner", "admin", "manager", "sales_executive", "viewer"],
+  };
   const existingUsers = opts.existingUserIdByEmail ?? {};
-  const alreadyMemberUserIds = opts.alreadyMemberUserIds ?? new Set<string>();
+
+  const adminClient: InviteAdminClient = {
+    auth: {
+      admin: {
+        async inviteUserByEmail(email: string, options?: { redirectTo?: string }) {
+          invitedCalls.push({ email, redirectTo: options?.redirectTo });
+          return {
+            data: { user: { id: NEW_USER_ID, email } },
+            error: null,
+          };
+        },
+        async deleteUser(userId: string) {
+          deleteUserCalls.push(userId);
+          return { data: { user: null }, error: null };
+        },
+      },
+    },
+    from(table: string) {
+      return {
+        select() {
+          return {
+            eq(_c1: string, v1: unknown) {
+              return {
+                eq(_c2: string, v2: unknown) {
+                  return {
+                    async maybeSingle() {
+                      if (table === "roles") {
+                        const roles = orgRoles[String(v1)] ?? [];
+                        const key = String(v2);
+                        return {
+                          data: roles.includes(key) ? { id: `role-${key}`, key } : null,
+                          error: null,
+                        };
+                      }
+                      if (table === "organization_memberships") {
+                        const match = memberships.find(
+                          (m) => m.organization_id === v1 && m.user_id === v2,
+                        );
+                        return {
+                          data: match ? { id: match.id, status: match.status } : null,
+                          error: null,
+                        };
+                      }
+                      return { data: null, error: null };
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+    async rpc(fn: string, args: Record<string, unknown>) {
+      adminRpcCalls.push({ fn, args });
+      if (fn === "find_auth_user_id_by_email") {
+        const key = String(args.p_email ?? "").trim().toLowerCase();
+        return { data: existingUsers[key] ?? null, error: null };
+      }
+      if (fn === "create_invited_membership") {
+        if (opts.createMembershipRpcError) {
+          return { data: null, error: opts.createMembershipRpcError };
+        }
+        const org = String(args.p_org ?? "");
+        const targetUserId = String(args.p_user ?? "");
+        const existing = memberships.find(
+          (m) => m.organization_id === org && m.user_id === targetUserId,
+        );
+        if (existing) {
+          return {
+            data: null,
+            error: { message: "ALREADY_WORKSPACE_MEMBER", code: "P0001" },
+          };
+        }
+        memberships.push({
+          id: MEMBERSHIP_ID,
+          organization_id: org,
+          user_id: targetUserId,
+          status: "invited",
+        });
+        return { data: MEMBERSHIP_ID, error: null };
+      }
+      return { data: null, error: { message: "Unexpected admin RPC", code: "P0001" } };
+    },
+  };
 
   const deps: InviteDeps = {
     siteUrl: "https://clixhora-crm-new-1.vercel.app/",
@@ -62,56 +158,36 @@ function makeDeps(opts: MockOptions = {}) {
       };
     },
     createAdminClient(): InviteAdminClient {
+      return adminClient;
+    },
+    createAnonClient(): InviteAnonClient {
       return {
         auth: {
-          admin: {
-            async inviteUserByEmail(email: string, options?: { redirectTo?: string }) {
-              invitedCalls.push({ email, redirectTo: options?.redirectTo });
-              return {
-                data: { user: { id: NEW_USER_ID, email } },
-                error: null,
-              };
-            },
-            async generateLink(params) {
-              magicLinkCalls.push({
-                type: params.type,
-                email: params.email,
-                redirectTo: params.options?.redirectTo,
-              });
-              return { data: { properties: { action_link: "https://example.invalid" } }, error: null };
-            },
+          async signInWithOtp(params) {
+            signInWithOtpCalls.push({
+              email: params.email,
+              shouldCreateUser: params.options?.shouldCreateUser,
+              emailRedirectTo: params.options?.emailRedirectTo,
+            });
+            if (opts.otpError) {
+              return { data: null, error: opts.otpError };
+            }
+            return { data: {}, error: null };
           },
-        },
-        async rpc(fn: string, args: Record<string, unknown>) {
-          adminRpcCalls.push({ fn, args });
-          if (fn === "find_auth_user_id_by_email") {
-            const key = String(args.p_email ?? "").trim().toLowerCase();
-            return { data: existingUsers[key] ?? null, error: null };
-          }
-          if (fn === "create_invited_membership") {
-            if (opts.createMembershipRpcError) {
-              return { data: null, error: opts.createMembershipRpcError };
-            }
-            const targetUserId = String(args.p_user ?? "");
-            if (alreadyMemberUserIds.has(targetUserId)) {
-              return {
-                data: null,
-                error: { message: "ALREADY_WORKSPACE_MEMBER", code: "P0001" },
-              };
-            }
-            return { data: MEMBERSHIP_ID, error: null };
-          }
-          return { data: null, error: { message: "Unexpected admin RPC", code: "P0001" } };
-        },
-        from(table: string) {
-          fromCalls.push(table);
-          return {};
         },
       };
     },
   };
 
-  return { deps, invitedCalls, magicLinkCalls, adminRpcCalls, fromCalls };
+  return {
+    deps,
+    adminClient,
+    invitedCalls,
+    deleteUserCalls,
+    signInWithOtpCalls,
+    adminRpcCalls,
+    memberships,
+  };
 }
 
 function makeRequest(
@@ -217,8 +293,26 @@ Deno.test("rejects malformed email, invalid portalType, and role/portal mismatch
   assertEquals(adminRpcCalls.length, 0);
 });
 
-Deno.test("new user success path uses atomic create_invited_membership RPC and generic message", async () => {
-  const { deps, invitedCalls, magicLinkCalls, adminRpcCalls, fromCalls } = makeDeps();
+Deno.test("rejects invalid roleKey missing in public.roles with 400 and inviteUserByEmail NOT called", async () => {
+  const { deps, invitedCalls, signInWithOtpCalls, adminRpcCalls } = makeDeps();
+  const res = await handleInviteEmployee(
+    makeRequest({
+      organizationId: ORG_A,
+      email: "brand.new@example.com",
+      roleKey: "nonexistent_role",
+      portalType: "employee",
+    }),
+    deps,
+  );
+  assertEquals(res.status, 400);
+  assertEquals(await res.json(), { error: MSG_UNABLE });
+  assertEquals(invitedCalls.length, 0);
+  assertEquals(signInWithOtpCalls.length, 0);
+  assertEquals(adminRpcCalls.length, 0);
+});
+
+Deno.test("new user success path uses inviteUserByEmail and atomic create_invited_membership RPC", async () => {
+  const { deps, invitedCalls, signInWithOtpCalls, adminRpcCalls } = makeDeps();
   const res = await handleInviteEmployee(
     makeRequest({
       organizationId: ORG_A,
@@ -248,12 +342,11 @@ Deno.test("new user success path uses atomic create_invited_membership RPC and g
     invitedCalls[0].redirectTo,
     "https://clixhora-crm-new-1.vercel.app/employee/accept-invite",
   );
-  assertEquals(magicLinkCalls.length, 0);
+  assertEquals(signInWithOtpCalls.length, 0);
   assertEquals(adminRpcCalls.map((c) => c.fn), [
     "find_auth_user_id_by_email",
     "create_invited_membership",
   ]);
-  assertEquals(fromCalls.length, 0);
 });
 
 Deno.test("admin invite targets /organization/accept-invite redirect", async () => {
@@ -274,8 +367,8 @@ Deno.test("admin invite targets /organization/accept-invite redirect", async () 
   );
 });
 
-Deno.test("existing user (not yet member) skips inviteUserByEmail, calls create_invited_membership + magiclink, same response wording", async () => {
-  const { deps, invitedCalls, magicLinkCalls, adminRpcCalls } = makeDeps({
+Deno.test("existing user calls signInWithOtp with shouldCreateUser:false and right redirect, generateLink never called", async () => {
+  const { deps, adminClient, invitedCalls, signInWithOtpCalls, adminRpcCalls } = makeDeps({
     existingUserIdByEmail: { "already.registered@example.com": EXISTING_USER_ID },
   });
 
@@ -289,9 +382,7 @@ Deno.test("existing user (not yet member) skips inviteUserByEmail, calls create_
     deps,
   );
   assertEquals(res.status, 201);
-
-  const json = await res.json();
-  assertEquals(json, {
+  assertEquals(await res.json(), {
     message: MSG_INVITATION_SENT,
     membershipId: MEMBERSHIP_ID,
     organizationId: ORG_A,
@@ -300,13 +391,14 @@ Deno.test("existing user (not yet member) skips inviteUserByEmail, calls create_
     status: "invited",
   });
   assertEquals(invitedCalls.length, 0);
-  assertEquals(magicLinkCalls.length, 1);
-  assertEquals(magicLinkCalls[0].type, "magiclink");
-  assertEquals(magicLinkCalls[0].email, "already.registered@example.com");
-  assertEquals(
-    magicLinkCalls[0].redirectTo,
-    "https://clixhora-crm-new-1.vercel.app/employee/accept-invite",
-  );
+  assertFalse("generateLink" in adminClient.auth.admin);
+  assertEquals(signInWithOtpCalls, [
+    {
+      email: "already.registered@example.com",
+      shouldCreateUser: false,
+      emailRedirectTo: "https://clixhora-crm-new-1.vercel.app/employee/accept-invite",
+    },
+  ]);
   assertEquals(adminRpcCalls.map((c) => c.fn), [
     "find_auth_user_id_by_email",
     "create_invited_membership",
@@ -314,39 +406,16 @@ Deno.test("existing user (not yet member) skips inviteUserByEmail, calls create_
   assertEquals(adminRpcCalls[1].args.p_user, EXISTING_USER_ID);
 });
 
-Deno.test("existing member of target org returns 409 with workspace member message and sends no link", async () => {
-  const { deps, invitedCalls, magicLinkCalls } = makeDeps({
-    existingUserIdByEmail: { "member@example.com": EXISTING_USER_ID },
-    alreadyMemberUserIds: new Set([EXISTING_USER_ID]),
+Deno.test("OTP error (including 429 rate limit) returns generic message without leaking GoTrue text", async () => {
+  const { deps } = makeDeps({
+    existingUserIdByEmail: { "already.registered@example.com": EXISTING_USER_ID },
+    otpError: { message: "For security purposes, you can only request this after 60 seconds.", status: 429 },
   });
 
   const res = await handleInviteEmployee(
     makeRequest({
       organizationId: ORG_A,
-      email: "member@example.com",
-      roleKey: "sales_executive",
-      portalType: "employee",
-    }),
-    deps,
-  );
-  assertEquals(res.status, 409);
-  assertEquals(await res.json(), { error: MSG_ALREADY_MEMBER });
-  assertEquals(invitedCalls.length, 0);
-  assertEquals(magicLinkCalls.length, 0);
-});
-
-Deno.test("atomic failure when create_invited_membership rolls back returns generic 500 and makes zero direct table inserts", async () => {
-  const { deps, fromCalls } = makeDeps({
-    createMembershipRpcError: {
-      message: "insert or update on table audit_logs violates foreign key constraint",
-      code: "23503",
-    },
-  });
-
-  const res = await handleInviteEmployee(
-    makeRequest({
-      organizationId: ORG_A,
-      email: "new.rep@example.com",
+      email: "already.registered@example.com",
       roleKey: "sales_executive",
       portalType: "employee",
     }),
@@ -354,7 +423,103 @@ Deno.test("atomic failure when create_invited_membership rolls back returns gene
   );
   assertEquals(res.status, 500);
   assertEquals(await res.json(), { error: MSG_UNABLE });
-  assertEquals(fromCalls.length, 0);
+});
+
+Deno.test("re-invite of an 'invited' member resends signInWithOtp, returns Invitation sent, and keeps one membership", async () => {
+  const { deps, signInWithOtpCalls, adminRpcCalls, memberships } = makeDeps({
+    existingUserIdByEmail: { "pending@example.com": EXISTING_USER_ID },
+    existingMemberships: [
+      {
+        id: MEMBERSHIP_ID,
+        organization_id: ORG_A,
+        user_id: EXISTING_USER_ID,
+        status: "invited",
+      },
+    ],
+  });
+
+  const res = await handleInviteEmployee(
+    makeReqWithDefaults("pending@example.com"),
+    deps,
+  );
+  assertEquals(res.status, 201);
+  assertEquals(await res.json(), {
+    message: MSG_INVITATION_SENT,
+    membershipId: MEMBERSHIP_ID,
+    organizationId: ORG_A,
+    roleKey: "sales_executive",
+    portalType: "employee",
+    status: "invited",
+  });
+  assertEquals(signInWithOtpCalls, [
+    {
+      email: "pending@example.com",
+      shouldCreateUser: false,
+      emailRedirectTo: "https://clixhora-crm-new-1.vercel.app/employee/accept-invite",
+    },
+  ]);
+  assertEquals(adminRpcCalls.map((c) => c.fn), ["find_auth_user_id_by_email"]);
+  assertEquals(memberships.length, 1);
+});
+
+Deno.test("active member of target org returns 409 with workspace member message and sends no link", async () => {
+  const { deps, invitedCalls, signInWithOtpCalls } = makeDeps({
+    existingUserIdByEmail: { "member@example.com": EXISTING_USER_ID },
+    existingMemberships: [
+      {
+        id: MEMBERSHIP_ID,
+        organization_id: ORG_A,
+        user_id: EXISTING_USER_ID,
+        status: "active",
+      },
+    ],
+  });
+
+  const res = await handleInviteEmployee(
+    makeReqWithDefaults("member@example.com"),
+    deps,
+  );
+  assertEquals(res.status, 409);
+  assertEquals(await res.json(), { error: MSG_ALREADY_MEMBER });
+  assertEquals(invitedCalls.length, 0);
+  assertEquals(signInWithOtpCalls.length, 0);
+});
+
+Deno.test("membership failure after NEW user is created calls deleteUser and returns generic 500", async () => {
+  const { deps, invitedCalls, deleteUserCalls } = makeDeps({
+    createMembershipRpcError: {
+      message: "insert or update on table audit_logs violates foreign key constraint",
+      code: "23503",
+    },
+  });
+
+  const res = await handleInviteEmployee(
+    makeReqWithDefaults("new.rep@example.com"),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { error: MSG_UNABLE });
+  assertEquals(invitedCalls.length, 1);
+  assertEquals(deleteUserCalls, [NEW_USER_ID]);
+});
+
+Deno.test("membership failure for an EXISTING user does NOT call deleteUser", async () => {
+  const { deps, deleteUserCalls, signInWithOtpCalls } = makeDeps({
+    existingUserIdByEmail: { "existing@example.com": EXISTING_USER_ID },
+    createMembershipRpcError: {
+      message: "insert or update on table audit_logs violates foreign key constraint",
+      code: "23503",
+    },
+  });
+
+  const res = await handleInviteEmployee(
+    makeReqWithDefaults("existing@example.com"),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { error: MSG_UNABLE });
+  assertEquals(deleteUserCalls.length, 0);
+  assertEquals(signInWithOtpCalls.length, 0);
 });
 
 Deno.test("CORS echoes allowed origin with Vary: Origin and rejects disallowed origin without allow header", async () => {
@@ -365,7 +530,6 @@ Deno.test("CORS echoes allowed origin with Vary: Origin and rejects disallowed o
 
   const { deps } = makeDeps({ allowedOrigins: customAllowed });
 
-  // Allowed preflight
   const allowedOptions = await handleInviteEmployee(
     makeRequest(null, null, "https://app.clixhora.test", "OPTIONS"),
     deps,
@@ -374,7 +538,6 @@ Deno.test("CORS echoes allowed origin with Vary: Origin and rejects disallowed o
   assertEquals(allowedOptions.headers.get("Access-Control-Allow-Origin"), "https://app.clixhora.test");
   assertEquals(allowedOptions.headers.get("Vary"), "Origin");
 
-  // Disallowed preflight
   const deniedOptions = await handleInviteEmployee(
     makeRequest(null, null, "https://evil.example", "OPTIONS"),
     deps,
@@ -383,7 +546,6 @@ Deno.test("CORS echoes allowed origin with Vary: Origin and rejects disallowed o
   assertEquals(deniedOptions.headers.get("Access-Control-Allow-Origin"), null);
   assertEquals(deniedOptions.headers.get("Vary"), "Origin");
 
-  // Disallowed POST
   const deniedPost = await handleInviteEmployee(
     makeRequest(
       {
@@ -408,3 +570,12 @@ Deno.test("CORS echoes allowed origin with Vary: Origin and rejects disallowed o
   );
   assertEquals(helper.originAllowed, true);
 });
+
+function makeReqWithDefaults(email: string) {
+  return makeRequest({
+    organizationId: ORG_A,
+    email,
+    roleKey: "sales_executive",
+    portalType: "employee",
+  });
+}

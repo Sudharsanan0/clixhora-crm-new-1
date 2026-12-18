@@ -1,4 +1,5 @@
-import { assertEquals } from "jsr:@std/assert@1";
+// Changed 2026-12-18 by builder per senior decision: generateLink sends no email (re-test Bug #1) / invited re-invite resends (Bug #2c)
+import { assertEquals, assertFalse } from "jsr:@std/assert@1";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   handleInviteEmployee,
@@ -6,6 +7,7 @@ import {
   MSG_INVITATION_SENT,
   MSG_UNABLE,
   type InviteAdminClient,
+  type InviteAnonClient,
   type InviteCallerClient,
   type InviteDeps,
 } from "./handler.ts";
@@ -19,14 +21,83 @@ const NEW_USER_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9";
 function makeRetestDeps(opts: {
   adminOrgs?: Set<string>;
   existingUsers?: Record<string, string>;
-  memberships?: Map<string, Set<string>>;
+  memberships?: Map<string, Map<string, { id: string; status: string }>>;
 } = {}) {
   const adminOrgs = opts.adminOrgs ?? new Set([ORG_REALTY]);
   const existingUsers = opts.existingUsers ?? {};
-  const memberships = opts.memberships ?? new Map<string, Set<string>>([[ORG_ACADEMY, new Set([ACADEMY_USER_ID])]]);
+  const memberships = opts.memberships ??
+    new Map<string, Map<string, { id: string; status: string }>>([
+      [ORG_ACADEMY, new Map([[ACADEMY_USER_ID, { id: "acad-1", status: "active" }]])],
+    ]);
   const inviteEmailCalls: string[] = [];
-  const generateLinkCalls: string[] = [];
+  const signInWithOtpCalls: Array<{
+    email: string;
+    shouldCreateUser?: boolean;
+    emailRedirectTo?: string;
+  }> = [];
   let seq = 0;
+
+  const adminClient: InviteAdminClient = {
+    auth: {
+      admin: {
+        async inviteUserByEmail(email: string) {
+          inviteEmailCalls.push(email);
+          return { data: { user: { id: NEW_USER_ID, email } }, error: null };
+        },
+      },
+    },
+    from(table: string) {
+      return {
+        select() {
+          return {
+            eq(_c1: string, v1: unknown) {
+              return {
+                eq(_c2: string, v2: unknown) {
+                  return {
+                    async maybeSingle() {
+                      if (table === "roles") {
+                        const key = String(v2);
+                        if (["owner", "admin", "manager", "sales_executive", "viewer"].includes(key)) {
+                          return { data: { id: `role-${key}`, key }, error: null };
+                        }
+                        return { data: null, error: null };
+                      }
+                      if (table === "organization_memberships") {
+                        const orgMembers = memberships.get(String(v1));
+                        const row = orgMembers?.get(String(v2));
+                        return { data: row ? { id: row.id, status: row.status } : null, error: null };
+                      }
+                      return { data: null, error: null };
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+    async rpc(fn: string, args: Record<string, unknown>) {
+      if (fn === "find_auth_user_id_by_email") {
+        const key = String(args.p_email ?? "").toLowerCase();
+        return { data: existingUsers[key] ?? null, error: null };
+      }
+      if (fn === "create_invited_membership") {
+        const org = String(args.p_org ?? "");
+        const user = String(args.p_user ?? "");
+        const orgMembers = memberships.get(org) ?? new Map<string, { id: string; status: string }>();
+        if (orgMembers.has(user)) {
+          return { data: null, error: { message: "ALREADY_WORKSPACE_MEMBER", code: "P0001" } };
+        }
+        seq += 1;
+        const id = `99999999-9999-4999-8999-00000000000${seq}`;
+        orgMembers.set(user, { id, status: "invited" });
+        memberships.set(org, orgMembers);
+        return { data: id, error: null };
+      }
+      return { data: null, error: { message: "Unexpected admin RPC", code: "P0001" } };
+    },
+  };
 
   const deps: InviteDeps = {
     siteUrl: "https://clixhora-crm-new-1.vercel.app",
@@ -47,43 +118,25 @@ function makeRetestDeps(opts: {
       };
     },
     createAdminClient(): InviteAdminClient {
+      return adminClient;
+    },
+    createAnonClient(): InviteAnonClient {
       return {
         auth: {
-          admin: {
-            async inviteUserByEmail(email: string) {
-              inviteEmailCalls.push(email);
-              return { data: { user: { id: NEW_USER_ID, email } }, error: null };
-            },
-            async generateLink(params) {
-              generateLinkCalls.push(params.email);
-              return { data: { properties: { action_link: "https://example.invalid" } }, error: null };
-            },
+          async signInWithOtp(params) {
+            signInWithOtpCalls.push({
+              email: params.email,
+              shouldCreateUser: params.options?.shouldCreateUser,
+              emailRedirectTo: params.options?.emailRedirectTo,
+            });
+            return { data: {}, error: null };
           },
-        },
-        async rpc(fn: string, args: Record<string, unknown>) {
-          if (fn === "find_auth_user_id_by_email") {
-            const key = String(args.p_email ?? "").toLowerCase();
-            return { data: existingUsers[key] ?? null, error: null };
-          }
-          if (fn === "create_invited_membership") {
-            const org = String(args.p_org ?? "");
-            const user = String(args.p_user ?? "");
-            const orgMembers = memberships.get(org) ?? new Set<string>();
-            if (orgMembers.has(user)) {
-              return { data: null, error: { message: "ALREADY_WORKSPACE_MEMBER", code: "P0001" } };
-            }
-            orgMembers.add(user);
-            memberships.set(org, orgMembers);
-            seq += 1;
-            return { data: `99999999-9999-4999-8999-00000000000${seq}`, error: null };
-          }
-          return { data: null, error: { message: "Unexpected admin RPC", code: "P0001" } };
         },
       };
     },
   };
 
-  return { deps, inviteEmailCalls, generateLinkCalls, memberships };
+  return { deps, adminClient, inviteEmailCalls, signInWithOtpCalls, memberships };
 }
 
 function makeReq(
@@ -105,8 +158,9 @@ function makeReq(
   });
 }
 
-Deno.test("QA Retest: Existing Academy user invited into Realty creates Realty invite only, and second invite returns already belongs", async () => {
-  const { deps, inviteEmailCalls, generateLinkCalls, memberships } = makeRetestDeps({
+// Changed 2026-12-18 by builder per senior decision: generateLink sends no email (re-test Bug #1) / invited re-invite resends (Bug #2c)
+Deno.test("QA Retest: Existing Academy user invited into Realty sends OTP email, resends when still invited, and returns 409 when active", async () => {
+  const { deps, adminClient, inviteEmailCalls, signInWithOtpCalls, memberships } = makeRetestDeps({
     existingUsers: { "academy.user@example.com": ACADEMY_USER_ID },
   });
 
@@ -129,11 +183,18 @@ Deno.test("QA Retest: Existing Academy user invited into Realty creates Realty i
     status: "invited",
   });
   assertEquals(inviteEmailCalls.length, 0);
-  assertEquals(generateLinkCalls, ["academy.user@example.com"]);
-  assertEquals(memberships.get(ORG_REALTY)?.has(ACADEMY_USER_ID), true);
-  assertEquals(memberships.get(ORG_ACADEMY)?.has(ACADEMY_USER_ID), true);
+  assertFalse("generateLink" in adminClient.auth.admin);
+  assertEquals(signInWithOtpCalls, [
+    {
+      email: "academy.user@example.com",
+      shouldCreateUser: false,
+      emailRedirectTo: "https://clixhora-crm-new-1.vercel.app/employee/accept-invite",
+    },
+  ]);
+  assertEquals(memberships.get(ORG_REALTY)?.get(ACADEMY_USER_ID)?.status, "invited");
+  assertEquals(memberships.get(ORG_ACADEMY)?.get(ACADEMY_USER_ID)?.status, "active");
 
-  // Second attempt for same email -> 409 "This person already belongs to this workspace"
+  // Second attempt while status is still 'invited' -> resends OTP email and keeps 1 membership
   const second = await handleInviteEmployee(
     makeReq({
       organizationId: ORG_REALTY,
@@ -143,8 +204,35 @@ Deno.test("QA Retest: Existing Academy user invited into Realty creates Realty i
     }),
     deps,
   );
-  assertEquals(second.status, 409);
-  assertEquals(await second.json(), { error: MSG_ALREADY_MEMBER });
+  assertEquals(second.status, 201);
+  assertEquals(await second.json(), {
+    message: MSG_INVITATION_SENT,
+    membershipId: "99999999-9999-4999-8999-000000000001",
+    organizationId: ORG_REALTY,
+    roleKey: "sales_executive",
+    portalType: "employee",
+    status: "invited",
+  });
+  assertEquals(signInWithOtpCalls.length, 2);
+  assertEquals(memberships.get(ORG_REALTY)?.size, 1);
+
+  // Active member in Realty -> 409 "This person already belongs to this workspace"
+  memberships.get(ORG_REALTY)?.set(ACADEMY_USER_ID, {
+    id: "99999999-9999-4999-8999-000000000001",
+    status: "active",
+  });
+  const third = await handleInviteEmployee(
+    makeReq({
+      organizationId: ORG_REALTY,
+      email: "academy.user@example.com",
+      roleKey: "sales_executive",
+      portalType: "employee",
+    }),
+    deps,
+  );
+  assertEquals(third.status, 409);
+  assertEquals(await third.json(), { error: MSG_ALREADY_MEMBER });
+  assertEquals(signInWithOtpCalls.length, 2);
 });
 
 Deno.test("QA Retest: Unknown email vs existing email responses are indistinguishable, and bad email/non-admin/other org return identical generic errors", async () => {
