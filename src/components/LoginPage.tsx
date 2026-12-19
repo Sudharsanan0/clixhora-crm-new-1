@@ -152,7 +152,7 @@ export function LoginPage({
 
                 {startTrialPath ? (
                   <p className="text-center text-sm text-slate-600 dark:text-slate-200">
-                    New to Clixhora?{' '}
+                    New to Yajamaan CRM?{' '}
                     <Link
                       to={startTrialPath}
                       className="font-medium text-[#6B3FD6] hover:text-[#5831B8] hover:underline dark:text-purple-300 dark:hover:text-purple-200"
@@ -191,24 +191,22 @@ export function LoginPage({
                 </div>
               </div>
 
-              <Link
-                to={previewPortalPath}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-              >
-                <span>{previewPortalLabel}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              {import.meta.env.DEV ? (
+                <Link
+                  to={previewPortalPath}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                >
+                  <span>{previewPortalLabel}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : null}
             </CardFooter>
           </Card>
 
-          {/* TODO(Stage 3): Remove the footer link to Super Admin Login from the organization and employee login pages. */}
           <nav
             aria-label="Other portal logins"
             className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-200"
           >
-            <Link to="/super-admin/login" className="hover:text-slate-950 hover:underline dark:hover:text-white">
-              Super Admin Login
-            </Link>
             <Link to="/organization/login" className="hover:text-slate-950 hover:underline dark:hover:text-white">
               Organization Login
             </Link>

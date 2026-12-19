@@ -9,13 +9,13 @@ import {
 } from 'lucide-react';
 
 const ECOSYSTEM_ITEMS = [
-  { label: 'Meta Lead Ads', icon: Megaphone, tag: 'Sync & Reporting' },
+  { label: 'Meta Lead Ads', icon: Megaphone, tag: 'Coming soon' },
   { label: 'Lead Management', icon: UserPlus, tag: 'Core CRM' },
   { label: 'Sales Pipeline', icon: Kanban, tag: 'Deals & Stages' },
-  { label: 'WhatsApp Follow-ups', icon: MessageCircle, tag: 'Click-to-Chat' },
-  { label: 'AI Insights', icon: Sparkles, tag: 'Lead Summaries' },
-  { label: 'One-Tap Call Logging', icon: Phone, tag: 'Call History' },
-  { label: 'Speed-to-Lead SLA', icon: Timer, tag: 'Response Tracking' },
+  { label: 'WhatsApp Follow-ups', icon: MessageCircle, tag: 'Coming soon' },
+  { label: 'AI Insights', icon: Sparkles, tag: 'Coming soon' },
+  { label: 'One-Tap Call Logging', icon: Phone, tag: 'Coming soon' },
+  { label: 'Speed-to-Lead SLA', icon: Timer, tag: 'Coming soon' },
 ];
 
 export function BrandSlider() {

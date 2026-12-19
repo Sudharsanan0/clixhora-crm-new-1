@@ -244,6 +244,10 @@ export function TechEcosystemSection() {
           })}
         </div>
       </div>
+
+      <p className="mt-4 text-center text-xs font-medium text-[#777486] dark:text-slate-400">
+        Integrations: Coming soon
+      </p>
     </section>
   );
 }

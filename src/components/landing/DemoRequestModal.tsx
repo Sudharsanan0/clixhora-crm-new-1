@@ -1,8 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import { Info, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useId, useState } from 'react';
+import { Info, Mail, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DEMO_CONTACT_EMAIL } from '@/config/contact';
 
 export interface DemoRequestModalProps {
   open: boolean;
@@ -20,8 +20,6 @@ export function DemoRequestModal({ open, onClose }: DemoRequestModalProps) {
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [teamSize, setTeamSize] = useState('1-10');
-  const [error, setError] = useState<string | null>(null);
-  const [submittedNotice, setSubmittedNotice] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -40,16 +38,23 @@ export function DemoRequestModal({ open, onClose }: DemoRequestModalProps) {
     return null;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim() || !email.trim() || !email.includes('@')) {
-      setError('Please enter your name and a valid work email address.');
-      setSubmittedNotice(false);
-      return;
-    }
-    setError(null);
-    setSubmittedNotice(true);
-  }
+  const subject = encodeURIComponent(
+    company.trim()
+      ? `Yajamaan CRM Demo Request — ${company.trim()}`
+      : 'Yajamaan CRM Demo Request',
+  );
+  const bodyLines = [
+    'Hello Yajamaan CRM team,',
+    '',
+    'I would like to request a product demo.',
+    name.trim() ? `Name: ${name.trim()}` : null,
+    email.trim() ? `Work email: ${email.trim()}` : null,
+    company.trim() ? `Company / Agency: ${company.trim()}` : null,
+    `Team size: ${teamSize}`,
+  ].filter(Boolean);
+  const mailtoHref = `mailto:${DEMO_CONTACT_EMAIL}?subject=${subject}&body=${encodeURIComponent(
+    bodyLines.join('\n'),
+  )}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -74,10 +79,11 @@ export function DemoRequestModal({ open, onClose }: DemoRequestModalProps) {
               id={titleId}
               className="mt-1 text-xl font-bold text-slate-950 dark:text-white"
             >
-              Request a Demo
+              Contact us for a Demo
             </h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Share your workspace details for a guided tour with the Clixhora team.
+              Share your workspace details and reach out via email to schedule a guided tour with
+              the Yajamaan CRM team.
             </p>
           </div>
           <button
@@ -90,7 +96,7 @@ export function DemoRequestModal({ open, onClose }: DemoRequestModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+        <div className="mt-5 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor={nameId}>Full name</Label>
@@ -138,41 +144,31 @@ export function DemoRequestModal({ open, onClose }: DemoRequestModalProps) {
             </div>
           </div>
 
-          {error ? (
-            <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
-              {error}
-            </p>
-          ) : null}
-
-          <Button
-            type="submit"
-            className="w-full bg-[#6B3FD6] text-white hover:bg-[#5831B8]"
+          <div
+            role="status"
+            className="rounded-xl border border-[#E5B85C]/50 bg-[#F5F1FA] p-3.5 text-xs text-[#252238] dark:border-[#E5B85C]/30 dark:bg-slate-800/80 dark:text-slate-200"
           >
-            Submit Demo Request
-          </Button>
-
-          {submittedNotice ? (
-            <div
-              role="status"
-              className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-100"
-            >
-              <div className="flex items-start gap-2">
-                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="font-semibold">
-                    Demo request backend is not connected yet (Stage 3).
-                  </p>
-                  <p className="mt-1 leading-relaxed">
-                    No inquiry was sent to a server. Backend demo scheduling and CRM lead capture
-                    will be connected in Stage 3.
-                  </p>
-                </div>
+            <div className="flex items-start gap-2">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6B3FD6] dark:text-purple-300" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Online demo booking is coming soon.</p>
+                <p className="mt-1 leading-relaxed text-[#777486] dark:text-slate-300">
+                  Your details are not stored or sent to any server here. Click below to open your
+                  email app and send your demo request directly to us.
+                </p>
               </div>
             </div>
-          ) : null}
-        </form>
+          </div>
+
+          <a
+            href={mailtoHref}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#6B3FD6] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#5831B8]"
+          >
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            <span>Contact us via email</span>
+          </a>
+        </div>
       </div>
     </div>
   );
 }
-

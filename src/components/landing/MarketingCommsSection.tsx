@@ -15,19 +15,19 @@ const CORE_INTEGRATIONS = [
     name: 'Meta Lead Ads',
     icon: Megaphone,
     description: 'Sync Facebook & Instagram lead ads with consent capture and campaign reporting.',
-    badge: 'Core Integration',
+    badge: 'Coming soon',
   },
   {
     name: 'WhatsApp Click-to-Chat',
     icon: MessageCircle,
     description: 'Start WhatsApp conversations from a phone with pre-filled message templates.',
-    badge: 'Core Integration',
+    badge: 'Coming soon',
   },
   {
     name: 'Razorpay Subscription Billing',
     icon: CreditCard,
     description: 'Recurring subscription billing for Indian organizations.',
-    badge: 'Core Integration',
+    badge: 'Coming soon',
   },
 ];
 
@@ -36,19 +36,19 @@ const PLANNED_INTEGRATIONS = [
     name: 'Google Ads Analyzer',
     icon: Globe,
     description: 'Google Ads campaign reporting, keyword analysis, and synchronization health.',
-    badge: 'Planned Feature',
+    badge: 'Coming soon',
   },
   {
     name: 'WhatsApp Business API Shared Inbox',
     icon: MessageSquare,
     description: 'Official WhatsApp Business API messaging and shared team inbox.',
-    badge: 'Planned Feature',
+    badge: 'Coming soon',
   },
   {
     name: 'Advanced Integrations & Public API',
     icon: Code2,
     description: 'Additional third-party providers, webhooks, and public API access.',
-    badge: 'Planned Feature',
+    badge: 'Coming soon',
   },
 ];
 
@@ -91,8 +91,8 @@ export function MarketingCommsSection() {
               Connected where it matters most.
             </h2>
             <p className="mt-3 text-base text-[#777486] dark:text-slate-200">
-              Launch with Meta Lead Ads, WhatsApp click-to-chat, and Razorpay billing — with Google
-              Ads Analyzer and WhatsApp Business API on the product roadmap.
+              Planned integrations include Meta Lead Ads, WhatsApp click-to-chat, Razorpay billing,
+              Google Ads Analyzer, and WhatsApp Business API — all marked Coming soon until built.
             </p>
           </Reveal>
 

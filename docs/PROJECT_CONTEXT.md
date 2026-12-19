@@ -20,6 +20,8 @@
 
 ## 1. Product summary
 
+Product: Yajamaan CRM, by Clixhora
+
 **Yajamaan CRM (developed by Clixhora) — "One CRM. Every Business."**
 A commercial, multi-tenant, subscription CRM SaaS built for India first, using `#5F41DE` as the primary brand color with full Light and Dark theme support.
 

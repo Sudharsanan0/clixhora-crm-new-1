@@ -1,12 +1,16 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/App';
 import { UnifiedLoginPage } from '@/pages/UnifiedLoginPage';
 
-describe('Unified development login page', () => {
-  it('renders three workspace options, updates form copy & preview link, and toggles password', async () => {
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('Unified customer login page', () => {
+  it('shows exactly 2 workspace options, contains no Super Admin text/link, updates copy, and toggles password', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -15,40 +19,30 @@ describe('Unified development login page', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
-    expect(screen.getByText('Sign in to your Yajamaan workspace.')).toBeInTheDocument();
-    expect(screen.getByText('Development Mode')).toBeInTheDocument();
+    expect(screen.getByText('Sign in to your Yajamaan CRM workspace.')).toBeInTheDocument();
 
+    // No Super Admin text or link on /login
+    expect(screen.queryByText(/super admin/i)).not.toBeInTheDocument();
+    expect(document.querySelector('a[href="/super-admin/login"]')).not.toBeInTheDocument();
+
+    // Exactly 2 workspace options
     const radioGroup = screen.getByRole('radiogroup', { name: /workspace selection/i });
+    const radios = within(radioGroup).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+
     const orgOption = within(radioGroup).getByRole('radio', { name: /organization admin/i });
     const empOption = within(radioGroup).getByRole('radio', { name: /employee portal/i });
-    const superOption = within(radioGroup).getByRole('radio', { name: /super admin/i });
 
     expect(orgOption).toHaveAttribute('aria-checked', 'true');
-    expect(within(superOption).getByText('Internal')).toBeInTheDocument();
     expect(
       screen.getByText('Manage your leads, clients, marketing and business operations.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: /preview workspace \(organization admin\)/i }),
-    ).toHaveAttribute('href', '/organization');
 
     await user.click(empOption);
     expect(empOption).toHaveAttribute('aria-checked', 'true');
     expect(
       screen.getByText('Access your assigned leads, follow-ups, tasks and appointments.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: /preview workspace \(employee portal\)/i }),
-    ).toHaveAttribute('href', '/employee');
-
-    await user.click(superOption);
-    expect(superOption).toHaveAttribute('aria-checked', 'true');
-    expect(
-      screen.getByText('Restricted access for internal platform administration.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: /preview workspace \(super admin\)/i }),
-    ).toHaveAttribute('href', '/super-admin');
 
     expect(screen.getByLabelText(/work email/i)).toHaveAttribute('type', 'email');
     const passwordInput = screen.getByLabelText(/^password$/i);
@@ -64,22 +58,49 @@ describe('Unified development login page', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /continue to workspace/i }));
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /authentication is not connected yet \(development mode\)/i,
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(/authentication is not connected yet/i);
   });
 
-  it.each(['/organization/login', '/employee/login', '/super-admin/login'])(
+  it('hides Development Mode badge, banner, and Preview Workspace button when import.meta.env.DEV is false', async () => {
+    vi.stubEnv('DEV', false);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <UnifiedLoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText(/development mode/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /preview workspace/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /continue to workspace/i }));
+    expect(screen.getByRole('status')).toHaveTextContent(/authentication is not connected yet/i);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/development mode|preview workspace/i);
+  });
+
+  it.each(['/organization/login', '/employee/login'])(
     'redirects %s to the unified /login page',
-    (legacyPath) => {
+    async (legacyPath) => {
       render(
         <MemoryRouter initialEntries={[legacyPath]}>
           <AppRoutes />
         </MemoryRouter>,
       );
 
-      expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
-      expect(screen.getByRole('radiogroup', { name: /workspace selection/i })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+      const radioGroup = screen.getByRole('radiogroup', { name: /workspace selection/i });
+      expect(within(radioGroup).getAllByRole('radio')).toHaveLength(2);
     },
   );
+
+  it('still renders /super-admin/login when visited directly', async () => {
+    render(
+      <MemoryRouter initialEntries={['/super-admin/login']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Super Admin Login' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /super admin login/i })).not.toBeInTheDocument();
+  });
 });

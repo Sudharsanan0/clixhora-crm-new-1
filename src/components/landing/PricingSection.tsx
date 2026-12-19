@@ -5,7 +5,7 @@ const INCLUDED_FOUNDATIONS = [
   'Organization Admin & Employee portals',
   'Configurable module access per workspace',
   'Multi-tenant isolation & role-based permissions',
-  'Guided onboarding with the Clixhora team',
+  'Guided onboarding with the Yajamaan CRM team',
 ];
 
 export interface PricingSectionProps {
@@ -70,7 +70,7 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                 Ready to see Yajamaan in action?
               </p>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                Schedule a live product walkthrough with the Clixhora team to review your setup.
+                Schedule a live product walkthrough with the Yajamaan CRM team to review your setup.
               </p>
               <button
                 type="button"

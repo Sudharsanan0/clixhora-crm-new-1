@@ -5,14 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '@/App';
 
 describe('Portal layouts and routing', () => {
-  it('highlights the active menu item and hides Agency Management in Organization portal', () => {
+  it('highlights the active menu item and hides Agency Management in Organization portal', async () => {
     render(
       <MemoryRouter initialEntries={['/organization/leads']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    const sidebar = screen.getByLabelText('Organization Admin sidebar');
+    const sidebar = await screen.findByLabelText('Organization Admin sidebar');
     expect(within(sidebar).getByText('Workspace')).toBeInTheDocument();
     expect(within(sidebar).queryByText('Agency Management')).not.toBeInTheDocument();
 
@@ -23,14 +23,14 @@ describe('Portal layouts and routing', () => {
     expect(dashboardLink).not.toHaveAttribute('aria-current', 'page');
   });
 
-  it('renders all 7 group headings in Super Admin portal', () => {
+  it('renders all 7 group headings in Super Admin portal', async () => {
     render(
       <MemoryRouter initialEntries={['/super-admin']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    const sidebar = screen.getByLabelText('Super Admin sidebar');
+    const sidebar = await screen.findByLabelText('Super Admin sidebar');
     for (const heading of [
       'Platform Overview',
       'SaaS Management',
@@ -52,7 +52,7 @@ describe('Portal layouts and routing', () => {
       </MemoryRouter>,
     );
 
-    const bottomBar = screen.getByLabelText('Employee mobile navigation');
+    const bottomBar = await screen.findByLabelText('Employee mobile navigation');
     expect(within(bottomBar).getByRole('link', { name: 'Today' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -66,14 +66,14 @@ describe('Portal layouts and routing', () => {
     expect(screen.queryByLabelText('Employee Portal mobile drawer')).not.toBeInTheDocument();
   });
 
-  it('gives desktop sidebar and main dashboard separate scroll containers', () => {
+  it('gives desktop sidebar and main dashboard separate scroll containers', async () => {
     render(
       <MemoryRouter initialEntries={['/super-admin']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    const sidebar = screen.getByLabelText('Super Admin sidebar');
+    const sidebar = await screen.findByLabelText('Super Admin sidebar');
     const sidebarNav = within(sidebar).getByRole('navigation', {
       name: 'Super Admin navigation',
     });
@@ -91,7 +91,7 @@ describe('Portal layouts and routing', () => {
       </MemoryRouter>,
     );
 
-    const toDarkBtn = screen.getByRole('button', { name: 'Switch to dark mode' });
+    const toDarkBtn = await screen.findByRole('button', { name: 'Switch to dark mode' });
     expect(document.documentElement).not.toHaveClass('dark');
 
     await user.click(toDarkBtn);
