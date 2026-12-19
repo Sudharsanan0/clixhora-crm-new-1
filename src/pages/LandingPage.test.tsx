@@ -6,6 +6,18 @@ import { AppRoutes } from '@/App';
 import { DEMO_CONTACT_EMAIL } from '@/config/contact';
 import { PRICING_PLANS, calculateYearlyTotals, formatInr } from '@/config/pricing';
 
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+      onAuthStateChange: vi.fn().mockReturnValue({
+        data: { subscription: { unsubscribe: vi.fn() } },
+      }),
+    },
+    rpc: vi.fn(),
+  },
+}));
+
 afterEach(() => {
   vi.restoreAllMocks();
 });

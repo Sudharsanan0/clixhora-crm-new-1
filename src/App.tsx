@@ -1,11 +1,16 @@
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { PortalPlaceholderPage } from '@/components/PortalPlaceholderPage';
+import {
+  RequirePortalAccess,
+  RequireSession,
+  SuperAdminComingSoonPage,
+} from '@/components/auth/RouteGuards';
+import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import {
   EMPLOYEE_NAVIGATION,
   ORGANIZATION_NAVIGATION,
-  SUPER_ADMIN_NAVIGATION,
   type PortalNavigationConfig,
 } from '@/config/navigation';
 
@@ -15,14 +20,23 @@ const LandingPage = lazy(() =>
 const UnifiedLoginPage = lazy(() =>
   import('@/pages/UnifiedLoginPage').then((m) => ({ default: m.UnifiedLoginPage })),
 );
+const ChooseWorkspacePage = lazy(() =>
+  import('@/pages/ChooseWorkspacePage').then((m) => ({ default: m.ChooseWorkspacePage })),
+);
+const NoWorkspaceAccessPage = lazy(() =>
+  import('@/pages/NoWorkspaceAccessPage').then((m) => ({ default: m.NoWorkspaceAccessPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
 const SuperAdminLoginPage = lazy(() =>
   import('@/pages/SuperAdminLoginPage').then((m) => ({ default: m.SuperAdminLoginPage })),
 );
 const Stage3PlaceholderPage = lazy(() =>
   import('@/pages/Stage3PlaceholderPage').then((m) => ({ default: m.Stage3PlaceholderPage })),
-);
-const SuperAdminLayout = lazy(() =>
-  import('@/layouts/SuperAdminLayout').then((m) => ({ default: m.SuperAdminLayout })),
 );
 const OrganizationLayout = lazy(() =>
   import('@/layouts/OrganizationLayout').then((m) => ({ default: m.OrganizationLayout })),
@@ -61,7 +75,7 @@ function renderPortalRoutes(config: PortalNavigationConfig) {
               portalTitle={config.portalTitle}
               groupHeading={group.heading}
               pageTitle={item.label}
-              loginPath={config.loginPath}
+              loginPath="/login"
               isLogout={item.label === 'Logout'}
             />
           }
@@ -96,70 +110,95 @@ function NotFoundPage() {
 export function AppRoutes() {
   return (
     <ThemeProvider>
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
+      <AuthProvider>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
 
-          <Route path="/login" element={<UnifiedLoginPage />} />
-          <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
-          <Route path="/organization/login" element={<Navigate to="/login" replace />} />
-          <Route path="/employee/login" element={<Navigate to="/login" replace />} />
-          <Route
-            path="/forgot-password"
-            element={
-              <Stage3PlaceholderPage
-                title="Forgot password"
-                description="Self-service password reset is coming in Stage 3."
-              />
-            }
-          />
-          <Route
-            path="/start-free-trial"
-            element={
-              <Stage3PlaceholderPage
-                title="Start free trial"
-                description="Self-serve organization signup and 14-day free trial provisioning are coming in Stage 3."
-              />
-            }
-          />
-          <Route
-            path="/privacy-policy"
-            element={
-              <Stage3PlaceholderPage
-                title="Privacy Policy"
-                description="Yajamaan CRM DPDP privacy notice and data-processing documentation will be published prior to commercial launch."
-                backToPath="/"
-                backToLabel="Back to Yajamaan CRM"
-              />
-            }
-          />
-          <Route
-            path="/terms"
-            element={
-              <Stage3PlaceholderPage
-                title="Terms and Conditions"
-                description="Yajamaan CRM commercial terms of service will be published prior to paid launch."
-                backToPath="/"
-                backToLabel="Back to Yajamaan CRM"
-              />
-            }
-          />
+            <Route path="/login" element={<UnifiedLoginPage />} />
+            <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
+            <Route path="/organization/login" element={<Navigate to="/login" replace />} />
+            <Route path="/employee/login" element={<Navigate to="/login" replace />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-          <Route path="/super-admin" element={<SuperAdminLayout />}>
-            {renderPortalRoutes(SUPER_ADMIN_NAVIGATION)}
-          </Route>
+            <Route
+              path="/choose-workspace"
+              element={
+                <RequireSession>
+                  <ChooseWorkspacePage />
+                </RequireSession>
+              }
+            />
+            <Route
+              path="/no-workspace-access"
+              element={
+                <RequireSession>
+                  <NoWorkspaceAccessPage />
+                </RequireSession>
+              }
+            />
 
-          <Route path="/organization" element={<OrganizationLayout />}>
-            {renderPortalRoutes(ORGANIZATION_NAVIGATION)}
-          </Route>
+            <Route
+              path="/start-free-trial"
+              element={
+                <Stage3PlaceholderPage
+                  title="Start free trial"
+                  description="Self-serve organization signup and 14-day free trial provisioning are coming in Stage 3."
+                />
+              }
+            />
+            <Route
+              path="/privacy-policy"
+              element={
+                <Stage3PlaceholderPage
+                  title="Privacy Policy"
+                  description="Yajamaan CRM DPDP privacy notice and data-processing documentation will be published prior to commercial launch."
+                  backToPath="/"
+                  backToLabel="Back to Yajamaan CRM"
+                />
+              }
+            />
+            <Route
+              path="/terms"
+              element={
+                <Stage3PlaceholderPage
+                  title="Terms and Conditions"
+                  description="Yajamaan CRM commercial terms of service will be published prior to paid launch."
+                  backToPath="/"
+                  backToLabel="Back to Yajamaan CRM"
+                />
+              }
+            />
 
-          <Route path="/employee" element={<EmployeeLayout />}>
-            {renderPortalRoutes(EMPLOYEE_NAVIGATION)}
-          </Route>
+            <Route path="/super-admin/*" element={<SuperAdminComingSoonPage />} />
 
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </Suspense>
+            <Route
+              path="/organization"
+              element={
+                <RequirePortalAccess requiredPortal="admin">
+                  <OrganizationLayout />
+                </RequirePortalAccess>
+              }
+            >
+              {renderPortalRoutes(ORGANIZATION_NAVIGATION)}
+            </Route>
+
+            <Route
+              path="/employee"
+              element={
+                <RequirePortalAccess requiredPortal="employee">
+                  <EmployeeLayout />
+                </RequirePortalAccess>
+              }
+            >
+              {renderPortalRoutes(EMPLOYEE_NAVIGATION)}
+            </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </AuthProvider>
     </ThemeProvider>
   );
 }
