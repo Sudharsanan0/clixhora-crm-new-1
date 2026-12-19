@@ -78,6 +78,29 @@ describe('Unified customer login page', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent(/development mode|preview workspace/i);
   });
 
+  it('shows Preview Workspace links only to /organization and /employee when DEV is true, never /super-admin', async () => {
+    vi.stubEnv('DEV', true);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <UnifiedLoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Development Mode')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /preview workspace \(organization admin\)/i }),
+    ).toHaveAttribute('href', '/organization');
+    expect(document.querySelector('a[href^="/super-admin"]')).not.toBeInTheDocument();
+
+    const radioGroup = screen.getByRole('radiogroup', { name: /workspace selection/i });
+    await user.click(within(radioGroup).getByRole('radio', { name: /employee portal/i }));
+    expect(
+      screen.getByRole('link', { name: /preview workspace \(employee portal\)/i }),
+    ).toHaveAttribute('href', '/employee');
+    expect(document.querySelector('a[href^="/super-admin"]')).not.toBeInTheDocument();
+  });
+
   it.each(['/organization/login', '/employee/login'])(
     'redirects %s to the unified /login page',
     async (legacyPath) => {

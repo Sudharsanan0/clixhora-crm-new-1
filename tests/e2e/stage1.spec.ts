@@ -18,7 +18,8 @@ test.describe('Stage 1 logins and portal layouts', () => {
     }
 
     await page.goto('/login');
-    await expect(page.getByText('Development Mode', { exact: true })).toBeVisible();
+    // Production build hides dev-only UI (fix/landing-and-login-safety)
+    await expect(page.getByText('Development Mode', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Work email')).toBeVisible();
     await expect(page.getByText(/super admin/i)).toHaveCount(0);
 
@@ -33,9 +34,8 @@ test.describe('Stage 1 logins and portal layouts', () => {
     const radioGroup = page.getByRole('radiogroup', { name: /workspace selection/i });
     await expect(radioGroup.getByRole('radio')).toHaveCount(2);
     await radioGroup.getByRole('radio', { name: /employee portal/i }).click();
-    await expect(
-      page.getByRole('link', { name: /preview workspace \(employee portal\)/i }),
-    ).toHaveAttribute('href', '/employee');
+    // Production build hides dev-only UI (fix/landing-and-login-safety)
+    await expect(page.getByRole('link', { name: /preview workspace/i })).toHaveCount(0);
 
     await page.getByRole('button', { name: /continue to workspace/i }).click();
     await expect(page.getByRole('status')).toContainText(/not connected yet/i);
