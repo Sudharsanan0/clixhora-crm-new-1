@@ -1,8 +1,8 @@
-# CLIXHORA CRM — Project Context for AI Assistants
+# YAJAMAAN CRM (by Clixhora) — Project Context for AI Assistants
 
 > Paste this whole file at the start of a conversation with any AI assistant (or keep it in the repo as `docs/PROJECT_CONTEXT.md`).
 > It describes the product, the decisions already made, the current state, and the rules the AI must follow.
-> Last updated: 11 Dec 2026.
+> Last updated: 16 Dec 2026.
 
 ---
 
@@ -20,8 +20,8 @@
 
 ## 1. Product summary
 
-**Clixhora CRM — "One CRM. Every Business."**
-A commercial, multi-tenant, subscription CRM SaaS built for India first.
+**Yajamaan CRM (developed by Clixhora) — "One CRM. Every Business."**
+A commercial, multi-tenant, subscription CRM SaaS built for India first, using `#5F41DE` as the primary brand color with full Light and Dark theme support.
 
 **Launch market:** businesses and agencies that generate leads from **Meta (Facebook/Instagram) lead ads**: real estate, education, clinics, local services, and the marketing agencies that run their ads.
 
@@ -59,16 +59,22 @@ Where the master prompt and blueprint disagree: **master prompt wins on stack an
 
 ---
 
-## 3. Product structure: three portals (plus a later client portal)
+## 3. Product structure: public marketing site + three portals (plus a later client portal)
 
-One React app with three areas, each with its **own login page** and sidebar. Portal access is decided by the server/database, never by the URL alone.
+One React app currently serves the public marketing landing page at `/` and three portal areas (`/organization`, `/employee`, `/super-admin`) with independent sidebar/content scrolling (`PortalLayout`). Portal access will be decided by the server/database in Stage 3, never by the URL alone.
 
-| Portal | Path (now) | Future subdomain | Users |
-|---|---|---|---|
-| Super Admin | `/super-admin/login` | superadmin.clixhora.com | Clixhora platform staff only. No self-registration. MFA required. |
-| Organization Admin | `/organization/login` | app.clixhora.com | Business owners/managers; agencies (later) |
-| Employee | `/employee/login` | employee.clixhora.com | Salespeople and staff; mobile-first PWA; invite-only |
-| Client portal (later, agency plan) | `/client/login` (proposed) | — | Read-only view for an agency's end client |
+**Current Development Login (temporary):**
+- Single unified login page at `/login` (`UnifiedLoginPage.tsx`) with three selectable workspace options: `Organization Admin`, `Employee Portal`, and `Super Admin` (marked `Internal`), plus development-only `Preview Workspace` links.
+- `/organization/login`, `/employee/login`, and `/super-admin/login` currently redirect to `/login`.
+- Public website header and footer link directly to `/login` via a single `Login` action (no login dropdown, and `Super Admin` is hidden from public navigation).
+- Separate per-portal login experiences and production subdomains (`www.yajamaan.com`, `crm.yajamaan.com`) will be introduced when production authentication and domain routing are configured.
+
+| Portal | Dev Login | Portal Path (now) | Future subdomain | Users |
+|---|---|---|---|---|
+| Super Admin | `/login` (Internal option; `/super-admin/login` redirects) | `/super-admin` | `crm.yajamaan.com` / internal | Clixhora platform staff only. No self-registration. MFA required. |
+| Organization Admin | `/login` (`/organization/login` redirects) | `/organization` | `crm.yajamaan.com` | Business owners/managers; agencies (later) |
+| Employee | `/login` (`/employee/login` redirects) | `/employee` | `crm.yajamaan.com` | Salespeople and staff; mobile-first PWA; invite-only |
+| Client portal (later, agency plan) | — | — | — | Read-only view for an agency's end client |
 
 ### 3.1 Super Admin sidebar
 - **Platform Overview:** Dashboard, Platform Analytics, Revenue & MRR, Organization Growth, Platform Usage
@@ -106,7 +112,7 @@ Navigation is eventually generated from the database (plan defaults + Super Admi
 
 | Area | Decision |
 |---|---|
-| Frontend | React + TypeScript (strict) + Vite; Tailwind CSS; shadcn/ui; React Router; TanStack Query; React Hook Form + Zod; one app with three portal areas |
+| Frontend | React 19 + TypeScript (strict) + Vite 8; Tailwind CSS v4 (`@tailwindcss/vite`); shadcn-style UI primitives; React Router v7; Lucide React; Light/Dark `ThemeProvider`; one app with public landing page (`/`) + three portal areas |
 | Backend (v1) | **Supabase**: Postgres, Auth, Row Level Security, Storage, Realtime, **Edge Functions (TypeScript)**, `pg_cron`. **No Java Spring Boot, no NestJS, no Next.js, no Prisma, no Better Auth in v1** (these appear in older documents/prototype). |
 | Main security wall | RLS policies + SQL helper functions (`is_member()`, `has_permission()`, `has_module()`), proven by automated database tests (pgTAP) on every pull request |
 | Database | Shared schema, `organization_id` on every tenant-owned table; `organizations.parent_organization_id` from day one (for agencies later); phone numbers stored raw + normalized E.164; money as integer paise; timestamps `timestamptz` UTC; migrations via Supabase CLI in git |
@@ -123,12 +129,15 @@ Navigation is eventually generated from the database (plan defaults + Super Admi
 | Plan | Price | Summary |
 |---|---|---|
 | Starter | ₹1,999/month | Core CRM, leads, contacts, clients, appointments, tasks, notes, 1 pipeline, basic dashboards, Meta Lead Ads sync + basic report, WhatsApp click-to-chat, basic employee management |
-| Professional | ₹4,999/month | + advanced leads/pipelines, assignment automation, SLA, employee analytics, multiple teams, advanced Meta Ads Analyzer, AI lead analysis, custom fields |
-| Enterprise | ₹9,999/month | + advanced permissions, departments, advanced analytics/automation, Google Ads Analyzer, advanced AI, API access, advanced audit logs, priority support |
-| Agency | Configurable: base fee + per client workspace | Multiple client workspaces, workspace switching, combined reports, read-only client portal |
-| Trial | 14 days, configurable | Professional modules with trial limits |
+| Professional (Most Popular) | ₹4,999/month | + advanced leads/pipelines, assignment automation, SLA, employee analytics, multiple teams, advanced Meta Ads Analyzer, AI lead analysis, custom fields |
+| Enterprise | ₹9,999/month | + advanced permissions, departments, advanced analytics/automation, Google Ads Analyzer (Planned), advanced AI & API access (Planned), advanced audit logs, priority support |
+| Custom Plan | Let's Talk | Custom business requirements, flexible workspace/module configuration, custom team & permission structure, multi-workspace/agency discussions, tailored onboarding, custom commercial proposal |
 
-Proposed (unapproved) limits — Starter / Professional / Enterprise: users 5 / 15 / 50; contacts+leads 10k / 50k / 2 lakh; storage 5 / 25 / 100 GB; AI credits 0 / 1,000 / 5,000 per month. Annual = 10 × monthly (proposal). GST inclusive/exclusive not yet decided.
+- **Billing toggle (public website):** Monthly and Yearly (`SAVE 15%` — calculated as `Monthly × 12 × 0.85`).
+- **Free trial:** No free trial is offered on the public website (`14-DAY FREE TRIAL` badges and trial FAQ copy have been removed).
+- **Agency plan:** Removed from the public pricing page; Agency Management remains hidden in Organization Admin until Stage 5+.
+
+Proposed (unapproved) limits — Starter / Professional / Enterprise: users 5 / 15 / 50; contacts+leads 10k / 50k / 2 lakh; storage 5 / 25 / 100 GB; AI credits 0 / 1,000 / 5,000 per month. GST inclusive/exclusive not yet decided.
 
 **Add-ons (mandatory defaults):** +5 users ₹499/mo · +10,000 contacts ₹499/mo · WhatsApp integration ₹499/mo + usage · Advanced automation ₹999/mo · Custom API integration (custom price) · White-label ₹4,999/mo.
 
@@ -175,7 +184,7 @@ Entitlement resolution order: plan defaults → active add-ons → Super Admin o
 | Local dev | `npm install` → `npm run dev` → http://localhost:5173 |
 | Supabase | `clixhora-dev` (online, Mumbai) for development — being set up in Stage 2; later `clixhora-staging` and `clixhora-prod` |
 
-**Current repo contents:** Vite + React + TypeScript app; Oxlint; `.nvmrc` = 22; `.gitignore` blocks `.env` / `.env.*` (allows `.env.example`); README describes the real project; `docs/user-stories/stage-1.md` in progress.
+**Current repo contents:** Vite 8 + React 19 + TypeScript app; Tailwind CSS v4; Oxlint; Vitest + Testing Library (`npm run test`); Playwright E2E tests in `tests/e2e/` (run in GitHub Actions CI on PRs; Sudha's macOS 12 runs `npm run lint`, `npm run test`, and `npm run build` locally); `.nvmrc` = 22; `.gitignore` blocks `.env` / `.env.*` (allows `.env.example`); centralized route/URL config in `src/config/domains.ts`.
 
 **Git workflow:**
 1. `git checkout main && git pull`
@@ -209,10 +218,9 @@ Entitlement resolution order: plan defaults → active add-ons → Super Admin o
 
 Total ≈ 34–45 weeks (8–11 months) to version 1.
 
-**Stage 1 — current tasks:**
-- Ajith: write `docs/user-stories/stage-1.md` — US-1.1 Super Admin login, US-1.2 Organization login, US-1.3 Employee login, US-1.4 Super Admin layout, US-1.5 Organization Admin layout, US-1.6 Employee layout (bottom bar on phone). Each: "As a … I want … so that …" + 3–5 testable acceptance criteria. "Sign in" buttons visible but not connected until Stage 3; menus fixed until Stage 4; Agency group hidden.
-- Sudha: add Tailwind CSS (`tailwindcss` + `@tailwindcss/vite`), then React Router with the three login routes (add a `vercel.json` SPA rewrite so direct URLs work), then shadcn/ui, then build the screens from the user stories.
-- Ajith next: create Supabase `clixhora-dev` (Mumbai), learn SQL basics (sqlbolt.com lessons 1–12).
+**Stage 1 — current status & tasks:**
+- Implemented: Public marketing landing page (`/`), Light/Dark theme toggle, official transparent Yajamaan CRM logos, unified development login page (`/login`) with redirects from `/organization/login`, `/employee/login`, and `/super-admin/login`, three responsive portal layouts (`SuperAdminLayout`, `OrganizationLayout`, `EmployeeLayout`) with independent sidebar/content scrolling and mobile bottom bar/drawer, and unit + E2E test suites.
+- Next: Supabase `clixhora-dev` (Mumbai) setup, SQL migrations, and Stage 2/3 authentication & RLS isolation.
 
 **Approvals to start early (need Clixhora's business documents):** Meta Business Verification + App Review (leads_retrieval, pages_manage_ads, pages_read_engagement, ads_read); Google Ads manager account + developer token + OAuth brand verification; Razorpay KYC.
 

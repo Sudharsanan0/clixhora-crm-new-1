@@ -8,91 +8,56 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
 }
 
 test.describe('Stage 1 logins and portal layouts', () => {
-  test('renders all three login pages directly with accessible labels and no Sign up link on restricted portals', async ({
+  test('renders unified /login page, redirects legacy login URLs, switches workspaces, and toggles password', async ({
     page,
   }, testInfo) => {
-    for (const loginCase of [
-      {
-        path: '/super-admin/login',
-        heading: 'Super Admin Login',
-        forbidSignUp: true,
-        screenshot: 'login-super-admin.png',
-      },
-      {
-        path: '/organization/login',
-        heading: 'Organization Admin Login',
-        forbidSignUp: false,
-        screenshot: 'login-organization.png',
-      },
-      {
-        path: '/employee/login',
-        heading: 'Employee Login',
-        forbidSignUp: true,
-        screenshot: 'login-employee.png',
-      },
-    ]) {
-      await page.goto(loginCase.path);
-      await expect(page.getByRole('heading', { name: loginCase.heading })).toBeVisible();
-      await expect(page.getByLabel('Work email')).toBeVisible();
-      const passwordInput = page.getByLabel('Password', { exact: true });
-      await expect(passwordInput).toBeVisible();
-      await expect(passwordInput).toHaveAttribute('type', 'password');
-      await page.getByRole('button', { name: 'Show password' }).click();
-      await expect(passwordInput).toHaveAttribute('type', 'text');
-      await page.getByRole('button', { name: 'Hide password' }).click();
-      await expect(passwordInput).toHaveAttribute('type', 'password');
-
-      if (loginCase.forbidSignUp) {
-        await expect(page.getByRole('link', { name: /sign up/i })).toHaveCount(0);
-        await expect(page.getByRole('link', { name: /start free trial/i })).toHaveCount(0);
-      } else {
-        const forgotLink = page.getByRole('link', { name: 'Forgot password?' });
-        await expect(forgotLink).toBeVisible();
-        await expect(forgotLink).toHaveAttribute('href', '/forgot-password');
-
-        const trialLink = page.getByRole('link', { name: 'Start free trial' });
-        await expect(trialLink).toBeVisible();
-        await expect(trialLink).toHaveAttribute('href', '/start-free-trial');
-      }
-
-      if (loginCase.path === '/employee/login') {
-        const forgotLink = page.getByRole('link', { name: 'Forgot password?' });
-        await expect(forgotLink).toBeVisible();
-        await expect(forgotLink).toHaveAttribute('href', '/forgot-password');
-      }
-
-      await page.getByRole('button', { name: /sign in/i }).click();
-      await expect(page.getByRole('status')).toContainText(/not connected yet/i);
-      await expectNoHorizontalOverflow(page);
-
-      if (loginCase.path === '/employee/login') {
-        await page.screenshot({
-          path: `test-results/screenshots/${testInfo.project.name}-${loginCase.screenshot}`,
-          fullPage: true,
-        });
-      }
+    for (const legacyPath of ['/super-admin/login', '/organization/login', '/employee/login']) {
+      await page.goto(legacyPath);
+      await expect(page).toHaveURL('/login');
+      await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     }
+
+    await page.goto('/login');
+    await expect(page.getByText('Development Mode', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Work email')).toBeVisible();
+
+    const passwordInput = page.getByLabel('Password', { exact: true });
+    await expect(passwordInput).toBeVisible();
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Show password' }).click();
+    await expect(passwordInput).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: 'Hide password' }).click();
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+
+    const radioGroup = page.getByRole('radiogroup', { name: /workspace selection/i });
+    await radioGroup.getByRole('radio', { name: /employee portal/i }).click();
+    await expect(
+      page.getByRole('link', { name: /preview workspace \(employee portal\)/i }),
+    ).toHaveAttribute('href', '/employee');
+
+    await radioGroup.getByRole('radio', { name: /super admin/i }).click();
+    await expect(
+      page.getByRole('link', { name: /preview workspace \(super admin\)/i }),
+    ).toHaveAttribute('href', '/super-admin');
+
+    await page.getByRole('button', { name: /continue to workspace/i }).click();
+    await expect(page.getByRole('status')).toContainText(/not connected yet/i);
+    await expectNoHorizontalOverflow(page);
+
+    await page.screenshot({
+      path: `test-results/screenshots/${testInfo.project.name}-unified-login.png`,
+      fullPage: true,
+    });
   });
 
-  test('Organization login Forgot password and Start free trial links open Stage 3 placeholder pages', async ({
+  test('Unified login Forgot password link opens Stage 3 placeholder page', async ({
     page,
   }) => {
-    await page.goto('/organization/login');
+    await page.goto('/login');
     await page.getByRole('link', { name: 'Forgot password?' }).click();
     await expect(page).toHaveURL('/forgot-password');
     await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Forgot password' })).toBeVisible();
-
-    await page.goto('/organization/login');
-    await page.getByRole('link', { name: 'Start free trial' }).click();
-    await expect(page).toHaveURL('/start-free-trial');
-    await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Start free trial' })).toBeVisible();
-
-    await page.goto('/employee/login');
-    await page.getByRole('link', { name: 'Forgot password?' }).click();
-    await expect(page).toHaveURL('/forgot-password');
-    await expect(page.getByText('Coming in Stage 3', { exact: true })).toBeVisible();
   });
 
   test('Super Admin and Organization Admin portals adapt cleanly between desktop sidebar and 390px drawer', async ({
@@ -117,6 +82,15 @@ test.describe('Stage 1 logins and portal layouts', () => {
       await expect(sidebar).toBeVisible();
       await expect(sidebar.getByText('Platform Overview')).toBeVisible();
       await expect(sidebar.getByText('System Administration')).toBeVisible();
+
+      const sidebarNav = sidebar.getByRole('navigation', { name: 'Super Admin navigation' });
+      await sidebarNav.evaluate((el) => {
+        el.scrollTop = 300;
+      });
+      await expect(
+        page.getByRole('heading', { name: 'Dashboard', exact: true }),
+      ).toBeInViewport();
+
       await sidebar.getByRole('link', { name: 'Module Library' }).click();
       await expect(page).toHaveURL('/super-admin/modules');
       await expect(sidebar.getByRole('link', { name: 'Module Library' })).toHaveAttribute(

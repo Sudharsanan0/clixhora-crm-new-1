@@ -17,7 +17,7 @@ export function MobileBottomBar({
   return (
     <nav
       aria-label="Employee mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E9E5EF] bg-white/95 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/95 md:hidden"
     >
       <ul className="grid grid-cols-5">
         {items.map((item) => {
@@ -31,8 +31,8 @@ export function MobileBottomBar({
                   className={cn(
                     'flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors cursor-pointer',
                     isDrawerOpen
-                      ? 'text-blue-700'
-                      : 'text-slate-600 hover:text-slate-950',
+                      ? 'text-[#6B3FD6] dark:text-purple-300'
+                      : 'text-[#777486] hover:text-[#252238] dark:text-slate-200 dark:hover:text-white',
                   )}
                 >
                   <NavIcon name={item.icon} className="h-5 w-5" />
@@ -50,8 +50,8 @@ export function MobileBottomBar({
                   cn(
                     'flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors',
                     isActive
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-slate-600 hover:text-slate-950',
+                      ? 'bg-[#F5F1FA] text-[#6B3FD6] dark:bg-[#6B3FD6]/25 dark:text-purple-200'
+                      : 'text-[#777486] hover:text-[#252238] dark:text-slate-200 dark:hover:text-white',
                   )
                 }
               >
