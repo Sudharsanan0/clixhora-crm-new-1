@@ -18,7 +18,7 @@ test.describe('Stage 1 logins and portal layouts', () => {
     }
 
     await page.goto('/login');
-    await expect(page.getByText('Development Mode')).toBeVisible();
+    await expect(page.getByText('Development Mode', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Work email')).toBeVisible();
 
     const passwordInput = page.getByLabel('Password', { exact: true });
