@@ -8,18 +8,20 @@ async function expectNoHorizontalOverflow(page: import('@playwright/test').Page)
 }
 
 test.describe('Stage 1 logins and portal layouts', () => {
-  test('renders unified /login page, redirects legacy login URLs, switches workspaces, and toggles password', async ({
+  test('renders unified /login page with 2 workspaces, redirects org/employee legacy URLs, and keeps /super-admin/login accessible directly', async ({
     page,
   }, testInfo) => {
-    for (const legacyPath of ['/super-admin/login', '/organization/login', '/employee/login']) {
+    for (const legacyPath of ['/organization/login', '/employee/login']) {
       await page.goto(legacyPath);
       await expect(page).toHaveURL('/login');
       await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     }
 
     await page.goto('/login');
-    await expect(page.getByText('Development Mode', { exact: true })).toBeVisible();
+    // Production build hides dev-only UI (fix/landing-and-login-safety)
+    await expect(page.getByText('Development Mode', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByText(/super admin/i)).toHaveCount(0);
 
     const passwordInput = page.getByLabel('Password', { exact: true });
     await expect(passwordInput).toBeVisible();
@@ -30,15 +32,10 @@ test.describe('Stage 1 logins and portal layouts', () => {
     await expect(passwordInput).toHaveAttribute('type', 'password');
 
     const radioGroup = page.getByRole('radiogroup', { name: /workspace selection/i });
+    await expect(radioGroup.getByRole('radio')).toHaveCount(2);
     await radioGroup.getByRole('radio', { name: /employee portal/i }).click();
-    await expect(
-      page.getByRole('link', { name: /preview workspace \(employee portal\)/i }),
-    ).toHaveAttribute('href', '/employee');
-
-    await radioGroup.getByRole('radio', { name: /super admin/i }).click();
-    await expect(
-      page.getByRole('link', { name: /preview workspace \(super admin\)/i }),
-    ).toHaveAttribute('href', '/super-admin');
+    // Production build hides dev-only UI (fix/landing-and-login-safety)
+    await expect(page.getByRole('link', { name: /preview workspace/i })).toHaveCount(0);
 
     await page.getByRole('button', { name: /continue to workspace/i }).click();
     await expect(page.getByRole('status')).toContainText(/not connected yet/i);
@@ -48,6 +45,9 @@ test.describe('Stage 1 logins and portal layouts', () => {
       path: `test-results/screenshots/${testInfo.project.name}-unified-login.png`,
       fullPage: true,
     });
+
+    await page.goto('/super-admin/login');
+    await expect(page.getByRole('heading', { name: 'Super Admin Login' })).toBeVisible();
   });
 
   test('Unified login Forgot password link opens Stage 3 placeholder page', async ({
