@@ -1,11 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { MobileBottomBar } from '@/components/MobileBottomBar';
 import { NavIcon } from '@/components/NavIcon';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import type { NavItem, PortalNavigationConfig } from '@/config/navigation';
+import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 
 export interface PortalLayoutProps {
@@ -46,9 +47,10 @@ function findActiveRoute(
 interface SidebarNavListProps {
   config: PortalNavigationConfig;
   onNavigate?: () => void;
+  onLogout: () => void;
 }
 
-function SidebarNavList({ config, onNavigate }: SidebarNavListProps) {
+function SidebarNavList({ config, onNavigate, onLogout }: SidebarNavListProps) {
   return (
     <nav
       aria-label={`${config.portalTitle} navigation`}
@@ -63,22 +65,36 @@ function SidebarNavList({ config, onNavigate }: SidebarNavListProps) {
             <ul className="space-y-1">
               {group.items.map((item) => (
                 <li key={item.path}>
-                  <NavLink
-                    to={item.path}
-                    end={item.path === config.basePath}
-                    onClick={onNavigate}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3FD6]',
-                        isActive
-                          ? 'bg-[#6B3FD6] font-semibold text-white shadow-xs'
-                          : 'font-medium text-[#252238] hover:bg-[#F5F1FA] hover:text-[#6B3FD6] dark:text-slate-100 dark:hover:bg-[#6B3FD6]/25 dark:hover:text-white',
-                      )
-                    }
-                  >
-                    <NavIcon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </NavLink>
+                  {item.label === 'Logout' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigate?.();
+                        onLogout();
+                      }}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#252238] transition-colors hover:bg-[#F5F1FA] hover:text-[#6B3FD6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3FD6] dark:text-slate-100 dark:hover:bg-[#6B3FD6]/25 dark:hover:text-white cursor-pointer"
+                    >
+                      <NavIcon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  ) : (
+                    <NavLink
+                      to={item.path}
+                      end={item.path === config.basePath}
+                      onClick={onNavigate}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3FD6]',
+                          isActive
+                            ? 'bg-[#6B3FD6] font-semibold text-white shadow-xs'
+                            : 'font-medium text-[#252238] hover:bg-[#F5F1FA] hover:text-[#6B3FD6] dark:text-slate-100 dark:hover:bg-[#6B3FD6]/25 dark:hover:text-white',
+                        )
+                      }
+                    >
+                      <NavIcon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </NavLink>
+                  )}
                 </li>
               ))}
             </ul>
@@ -97,8 +113,15 @@ export function PortalLayout({
   const [drawerOpenForPath, setDrawerOpenForPath] = useState<string | null>(null);
   const drawerId = useId();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { signOut } = useAuth();
   const drawerOpen = drawerOpenForPath === location.pathname;
   const activeRoute = findActiveRoute(config, location.pathname);
+
+  async function handleLogout() {
+    await signOut();
+    navigate('/login', { replace: true });
+  }
 
   useEffect(() => {
     if (!drawerOpen) {
@@ -134,7 +157,7 @@ export function PortalLayout({
             {config.portalTitle}
           </span>
         </div>
-        <SidebarNavList config={config} />
+        <SidebarNavList config={config} onLogout={() => void handleLogout()} />
       </aside>
 
       {/* Mobile slide-over drawer */}
@@ -167,7 +190,11 @@ export function PortalLayout({
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <SidebarNavList config={config} onNavigate={() => setDrawerOpenForPath(null)} />
+            <SidebarNavList
+              config={config}
+              onNavigate={() => setDrawerOpenForPath(null)}
+              onLogout={() => void handleLogout()}
+            />
           </aside>
         </div>
       ) : null}

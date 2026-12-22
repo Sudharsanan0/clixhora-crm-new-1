@@ -1,6 +1,8 @@
-import { Link } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Lock, LogOut } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useAuth } from '@/lib/auth-context';
 
 export interface PortalPlaceholderPageProps {
   portalTitle: string;
@@ -17,6 +19,14 @@ export function PortalPlaceholderPage({
   loginPath,
   isLogout = false,
 }: PortalPlaceholderPageProps) {
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    await signOut();
+    navigate('/login', { replace: true });
+  }
+
   return (
     <section aria-labelledby="portal-page-heading" className="space-y-6">
       <div className="space-y-1">
@@ -35,25 +45,37 @@ export function PortalPlaceholderPage({
         <CardHeader>
           <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#E5B85C]/50 bg-[#F5F1FA] px-2.5 py-1 text-xs font-medium text-[#252238] dark:border-[#E5B85C]/30 dark:bg-slate-800 dark:text-amber-200">
             <Lock className="h-3.5 w-3.5 text-[#E5B85C]" aria-hidden="true" />
-            <span>Not connected yet</span>
+            <span>{isLogout ? 'Sign out' : 'Not connected yet'}</span>
           </div>
           <CardTitle className="pt-2 text-lg text-[#252238] dark:text-white">
             {isLogout
-              ? 'Session logout is not connected yet (Stage 3)'
+              ? 'Sign out of your workspace'
               : `${pageTitle} screen is not connected yet`}
           </CardTitle>
           <CardDescription className="text-[#777486] dark:text-slate-300">
-            Stage 1 delivers the static responsive navigation shell only. Authentication, database
-            queries, and role/module permissions connect in Stages 3–6.
+            {isLogout
+              ? 'Signing out ends your current session on this browser and returns you to the login page.'
+              : 'Stage 1 delivers the static responsive navigation shell only. Feature modules connect in later stages.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
-          <Link
-            to={loginPath}
-            className="inline-flex h-10 items-center justify-center rounded-md bg-[#6B3FD6] px-4 text-sm font-medium text-white transition-colors hover:bg-[#5831B8]"
-          >
-            {isLogout ? 'Go to login page' : `View ${portalTitle} login`}
-          </Link>
+          {isLogout ? (
+            <Button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#6B3FD6] px-4 text-sm font-medium text-white transition-colors hover:bg-[#5831B8]"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>Logout</span>
+            </Button>
+          ) : (
+            <Link
+              to={loginPath}
+              className="inline-flex h-10 items-center justify-center rounded-md bg-[#6B3FD6] px-4 text-sm font-medium text-white transition-colors hover:bg-[#5831B8]"
+            >
+              Back to login
+            </Link>
+          )}
         </CardContent>
       </Card>
     </section>
