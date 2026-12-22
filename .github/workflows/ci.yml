@@ -48,6 +48,10 @@ jobs:
         run: npm run lint
 
       - name: Typecheck & build
+        # CI only: E2E tests run logged-out; no real Supabase project is contacted.
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
         run: npm run build
 
       - name: Run Vitest unit tests
