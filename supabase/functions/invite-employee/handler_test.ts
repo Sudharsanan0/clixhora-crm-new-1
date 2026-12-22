@@ -27,8 +27,16 @@ interface MockOptions {
   adminOrgs?: Set<string>;
   orgRoles?: Record<string, string[]>;
   existingUserIdByEmail?: Record<string, string>;
-  existingMemberships?: Array<{ id: string; organization_id: string; user_id: string; status: string }>;
+  existingMemberships?: Array<{
+    id: string;
+    organization_id: string;
+    user_id: string;
+    status: string;
+    role_id?: string;
+    portal_type?: string;
+  }>;
   createMembershipRpcError?: { message: string; code?: string } | null;
+  updateMembershipRpcError?: { message: string; code?: string } | null;
   otpError?: { message: string; status?: number } | null;
   allowedOrigins?: string[];
 }
@@ -89,7 +97,14 @@ function makeDeps(opts: MockOptions = {}) {
                           (m) => m.organization_id === v1 && m.user_id === v2,
                         );
                         return {
-                          data: match ? { id: match.id, status: match.status } : null,
+                          data: match
+                            ? {
+                                id: match.id,
+                                status: match.status,
+                                role_id: match.role_id ?? "role-sales_executive",
+                                portal_type: match.portal_type ?? "employee",
+                              }
+                            : null,
                           error: null,
                         };
                       }
@@ -129,8 +144,29 @@ function makeDeps(opts: MockOptions = {}) {
           organization_id: org,
           user_id: targetUserId,
           status: "invited",
+          role_id: `role-${String(args.p_role_key ?? "sales_executive")}`,
+          portal_type: String(args.p_portal_type ?? "employee"),
         });
         return { data: MEMBERSHIP_ID, error: null };
+      }
+      if (fn === "update_invited_membership_role") {
+        if (opts.updateMembershipRpcError) {
+          return { data: null, error: opts.updateMembershipRpcError };
+        }
+        const org = String(args.p_org ?? "");
+        const targetUserId = String(args.p_user ?? "");
+        const match = memberships.find(
+          (m) => m.organization_id === org && m.user_id === targetUserId,
+        );
+        if (!match || match.status !== "invited") {
+          return {
+            data: null,
+            error: { message: "ALREADY_WORKSPACE_MEMBER", code: "P0001" },
+          };
+        }
+        match.role_id = `role-${String(args.p_role_key ?? "")}`;
+        match.portal_type = String(args.p_portal_type ?? "");
+        return { data: match.id, error: null };
       }
       return { data: null, error: { message: "Unexpected admin RPC", code: "P0001" } };
     },
@@ -423,6 +459,91 @@ Deno.test("OTP error (including 429 rate limit) returns generic message without 
   );
   assertEquals(res.status, 500);
   assertEquals(await res.json(), { error: MSG_UNABLE });
+});
+
+Deno.test("re-invite of an 'invited' member with a NEW role updates role_id/portal_type via RPC and sends OTP to new redirect", async () => {
+  const { deps, signInWithOtpCalls, adminRpcCalls, memberships } = makeDeps({
+    existingUserIdByEmail: { "pending@example.com": EXISTING_USER_ID },
+    existingMemberships: [
+      {
+        id: MEMBERSHIP_ID,
+        organization_id: ORG_A,
+        user_id: EXISTING_USER_ID,
+        status: "invited",
+        role_id: "role-sales_executive",
+        portal_type: "employee",
+      },
+    ],
+  });
+
+  const res = await handleInviteEmployee(
+    makeRequest({
+      organizationId: ORG_A,
+      email: "pending@example.com",
+      roleKey: "admin",
+      portalType: "admin",
+    }),
+    deps,
+  );
+  assertEquals(res.status, 201);
+  assertEquals(await res.json(), {
+    message: MSG_INVITATION_SENT,
+    membershipId: MEMBERSHIP_ID,
+    organizationId: ORG_A,
+    roleKey: "admin",
+    portalType: "admin",
+    status: "invited",
+  });
+  assertEquals(adminRpcCalls.map((c) => c.fn), [
+    "find_auth_user_id_by_email",
+    "update_invited_membership_role",
+  ]);
+  assertEquals(adminRpcCalls[1].args, {
+    p_org: ORG_A,
+    p_user: EXISTING_USER_ID,
+    p_role_key: "admin",
+    p_portal_type: "admin",
+    p_updated_by: CALLER_ID,
+  });
+  assertEquals(memberships[0].role_id, "role-admin");
+  assertEquals(memberships[0].portal_type, "admin");
+  assertEquals(signInWithOtpCalls, [
+    {
+      email: "pending@example.com",
+      shouldCreateUser: false,
+      emailRedirectTo: "https://clixhora-crm-new-1.vercel.app/organization/accept-invite",
+    },
+  ]);
+});
+
+Deno.test("re-invite with a new role returns generic 500 and skips OTP if update_invited_membership_role fails", async () => {
+  const { deps, signInWithOtpCalls } = makeDeps({
+    existingUserIdByEmail: { "pending@example.com": EXISTING_USER_ID },
+    existingMemberships: [
+      {
+        id: MEMBERSHIP_ID,
+        organization_id: ORG_A,
+        user_id: EXISTING_USER_ID,
+        status: "invited",
+        role_id: "role-sales_executive",
+        portal_type: "employee",
+      },
+    ],
+    updateMembershipRpcError: { message: "audit FK failed", code: "23503" },
+  });
+
+  const res = await handleInviteEmployee(
+    makeRequest({
+      organizationId: ORG_A,
+      email: "pending@example.com",
+      roleKey: "manager",
+      portalType: "employee",
+    }),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { error: MSG_UNABLE });
+  assertEquals(signInWithOtpCalls.length, 0);
 });
 
 Deno.test("re-invite of an 'invited' member resends signInWithOtp, returns Invitation sent, and keeps one membership", async () => {

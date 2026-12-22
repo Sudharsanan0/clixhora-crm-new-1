@@ -314,7 +314,7 @@ export async function handleInviteEmployee(
     ) as InviteAdminTableQuery;
     const { data: existingMembership, error: membershipLookupError } =
       await membershipsTable
-        .select("id, status")
+        .select("id, status, role_id, portal_type")
         .eq("organization_id", organizationId)
         .eq("user_id", existingUserId)
         .maybeSingle();
@@ -337,10 +337,41 @@ export async function handleInviteEmployee(
       return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
     }
 
-    // FIX 2c: Re-inviting an 'invited' member resends the sign-in email without creating a duplicate row.
+    // FIX 2c + Requirement 3: Re-inviting an 'invited' member updates role/portal atomically
+    // with an audit log if changed, and resends the sign-in email without creating a duplicate row.
     if (existingMembership) {
       if (existingMembership.status !== "invited" || typeof existingMembership.id !== "string") {
         return jsonResponse(409, { error: MSG_ALREADY_MEMBER }, cors.headers);
+      }
+
+      const roleChanged =
+        (typeof existingMembership.role_id === "string" &&
+          existingMembership.role_id !== roleRow.id) ||
+        (typeof existingMembership.portal_type === "string" &&
+          existingMembership.portal_type !== portalType);
+
+      if (roleChanged) {
+        const { data: updatedMembershipId, error: updateError } = await adminClient.rpc(
+          "update_invited_membership_role",
+          {
+            p_org: organizationId,
+            p_user: existingUserId,
+            p_role_key: roleKey,
+            p_portal_type: portalType,
+            p_updated_by: callerUserId,
+          },
+        );
+        if (
+          updateError ||
+          typeof updatedMembershipId !== "string" ||
+          updatedMembershipId.length === 0
+        ) {
+          if (updateError?.message?.includes("ALREADY_WORKSPACE_MEMBER")) {
+            return jsonResponse(409, { error: MSG_ALREADY_MEMBER }, cors.headers);
+          }
+          logFailure("update_invited_membership_role_failed", updateError?.code);
+          return jsonResponse(500, { error: MSG_UNABLE }, cors.headers);
+        }
       }
 
       const { error: resendError } = await anonClient.auth.signInWithOtp({
