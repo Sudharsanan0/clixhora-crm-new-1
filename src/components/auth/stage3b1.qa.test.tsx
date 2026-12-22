@@ -192,12 +192,45 @@ describe('Stage 3B-1 Adversarial QA Security Tests', () => {
     expect(screen.queryByLabelText('Employee Portal sidebar')).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['wrong password', { mode: 'resolve', result: { data: { session: null, user: null }, error: { message: 'Invalid login credentials' } } }],
-    ['unconfirmed email', { mode: 'resolve', result: { data: { session: null, user: null }, error: { message: 'Email not confirmed' } } }],
-    ['rate limit', { mode: 'resolve', result: { data: { session: null, user: null }, error: { message: 'For security purposes, you can only request this after 60 seconds.' } } }],
+  type SignInErrorScenario =
+    | {
+        mode: 'resolve';
+        result: { data: { session: null; user: null }; error: { message: string } };
+      }
+    | {
+        mode: 'reject';
+        error: Error;
+      };
+
+  const signInErrorCases: Array<[string, SignInErrorScenario]> = [
+    [
+      'wrong password',
+      {
+        mode: 'resolve',
+        result: { data: { session: null, user: null }, error: { message: 'Invalid login credentials' } },
+      },
+    ],
+    [
+      'unconfirmed email',
+      {
+        mode: 'resolve',
+        result: { data: { session: null, user: null }, error: { message: 'Email not confirmed' } },
+      },
+    ],
+    [
+      'rate limit',
+      {
+        mode: 'resolve',
+        result: {
+          data: { session: null, user: null },
+          error: { message: 'For security purposes, you can only request this after 60 seconds.' },
+        },
+      },
+    ],
     ['network failure', { mode: 'reject', error: new TypeError('Failed to fetch') }],
-  ])('shows identical generic login error on %s', async (_label, scenario) => {
+  ];
+
+  it.each(signInErrorCases)('shows identical generic login error on %s', async (_label, scenario) => {
     if (scenario.mode === 'resolve') {
       mockSignInWithPassword.mockResolvedValue(scenario.result);
     } else {
