@@ -134,3 +134,9 @@ where email = 'founder@clixhora.com';
 
 > **Warning:** Double-check the email address before running this SQL. A `platform_users` row with `owner` grants cross-tenant Super Admin access once the user verifies MFA (`aal2`).
 
+---
+
+## 8. Known behaviours
+
+- If the invite email fails after a re-invite role change, the new role is saved; retrying resends the email (QA 3B backend Finding #2).
+
