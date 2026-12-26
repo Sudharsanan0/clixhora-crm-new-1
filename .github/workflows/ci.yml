@@ -60,6 +60,26 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
 
+      - name: Seed local E2E test users
+        env:
+          SUPABASE_URL: http://127.0.0.1:54321
+        run: node --experimental-strip-types scripts/seed-e2e-users.ts
+
+      - name: Build app against local Supabase for E2E
+        run: |
+          status_env="$(npx supabase status -o env)"
+          api_url="$(printf '%s\n' "$status_env" | awk -F= '/^API_URL=/{sub(/^API_URL=/,""); gsub(/^"|"$|^'\''|'\''$/,""); print}')"
+          publishable_key="$(printf '%s\n' "$status_env" | awk -F= '/^PUBLISHABLE_KEY=/{sub(/^PUBLISHABLE_KEY=/,""); gsub(/^"|"$|^'\''|'\''$/,""); print}')"
+          if [ "$api_url" != "http://127.0.0.1:54321" ]; then
+            echo "Refusing non-local API_URL: $api_url" >&2
+            exit 1
+          fi
+          if [ -z "$publishable_key" ]; then
+            echo "Missing local PUBLISHABLE_KEY from supabase status" >&2
+            exit 1
+          fi
+          VITE_SUPABASE_URL="$api_url" VITE_SUPABASE_PUBLISHABLE_KEY="$publishable_key" npm run build
+
       - name: Run Playwright E2E tests
         run: npx playwright test
 
