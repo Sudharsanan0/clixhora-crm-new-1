@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, auth;
 
-select plan(27);
+select plan(30);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (rolled back at end of transaction):
@@ -74,11 +74,20 @@ select throws_ok(
   '42501', 'Forbidden',
   'QA 3B3: Org owner with aal2 cannot call platform_list_organizations()'
 );
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only
+select throws_ok(
+  $$ select public.log_audit(null, 'qa.forged', 'organization', null, null, null, 'forged') $$,
+  '42501', null,
+  'QA 3B3: Org owner with aal2 cannot write platform-wide audit logs (direct call denied)'
+);
+reset role;
+set local request.jwt.claims = '{"sub":"90000000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal2"}';
 select throws_ok(
   $$ select public.log_audit(null, 'qa.forged', 'organization', null, null, null, 'forged') $$,
   'P0001', null,
-  'QA 3B3: Org owner with aal2 cannot write platform-wide audit logs'
+  'QA 3B3: Org owner with aal2 cannot write platform-wide audit logs (SECURITY DEFINER internal check)'
 );
+set local role authenticated;
 select throws_ok(
   $$ insert into public.organizations (name, slug, status) values ('Rogue Org', 'rogue-org-qa3b3', 'active') $$,
   '42501', null,
@@ -127,22 +136,42 @@ set local request.jwt.claims = '{"sub":"90000000-0000-4000-8000-000000000002","r
 
 select is(public.is_platform_admin(), true, 'QA 3B3 (Stage 4 High demo): readonly platform user with aal2 currently passes is_platform_admin()');
 
-select lives_ok(
+-- Changed 2026-12-28 per senior decision: Stage 4 lockdown closes the hole this test demonstrated
+select throws_ok(
   $$
     insert into public.organizations (id, name, slug, status)
-    values ('22222222-2222-4222-8222-222222222299', 'Readonly Created Org', 'readonly-created-qa3b3', 'trialing');
-    update public.organizations
-    set name = 'Readonly Renamed Org'
-    where id = '22222222-2222-4222-8222-222222222299';
-    delete from public.organizations
-    where id = '22222222-2222-4222-8222-222222222299';
+    values ('22222222-2222-4222-8222-222222222299', 'Readonly Created Org', 'readonly-created-qa3b3', 'trialing')
   $$,
-  'QA 3B3 (Stage 4 High demo): platform_role readonly with aal2 can INSERT/UPDATE/DELETE organizations today'
+  '42501', null,
+  'QA 3B3 (Stage 4 lockdown): platform_role readonly with aal2 cannot INSERT organizations'
 );
 
-select lives_ok(
+-- Changed 2026-12-28 per senior decision: Stage 4 lockdown closes the hole this test demonstrated
+select is_empty(
+  $$
+    update public.organizations
+    set name = 'Readonly Renamed Org'
+    where id = '11111111-1111-4111-8111-111111111101'
+    returning 1
+  $$,
+  'QA 3B3 (Stage 4 lockdown): platform_role readonly with aal2 cannot UPDATE organizations'
+);
+
+-- Changed 2026-12-28 per senior decision: Stage 4 lockdown closes the hole this test demonstrated
+select throws_ok(
+  $$
+    delete from public.organizations
+    where id = '11111111-1111-4111-8111-111111111101'
+  $$,
+  '42501', null,
+  'QA 3B3 (Stage 4 lockdown): platform_role readonly with aal2 cannot DELETE organizations'
+);
+
+-- Changed 2026-12-28 per senior decision: Stage 4 lockdown closes the hole this test demonstrated
+select throws_ok(
   $$ select public.log_audit('11111111-1111-4111-8111-111111111101', 'qa.readonly_write', 'organization', 'test', null, null, 'demo') $$,
-  'QA 3B3 (Stage 4 High demo): platform_role readonly with aal2 can write audit_logs for any org today'
+  '42501', null,
+  'QA 3B3 (Stage 4 lockdown): platform_role readonly with aal2 cannot call log_audit() directly'
 );
 
 -- ---------------------------------------------------------------------------
