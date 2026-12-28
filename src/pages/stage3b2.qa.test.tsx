@@ -297,6 +297,105 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
       expect(createAttempt).toBe(2);
       third.unmount();
     });
+
+    it('B-7: ignores a stale creating lock older than 60s and proceeds normally', async () => {
+      const userId = 'qa-stale-lock-user';
+      const lockKey = `yajamaan-org-provision:${userId}`;
+      window.localStorage.setItem(
+        lockKey,
+        JSON.stringify({ state: 'creating', at: Date.now() - 61_000 }),
+      );
+
+      const session = makeSession({
+        userId,
+        userMetadata: { pending_org_name: 'Stale Recovery Corp' },
+      });
+
+      let orgCreated = false;
+      mockGetSession.mockResolvedValue({ data: { session } });
+      mockRpc.mockImplementation((fn: string) => {
+        if (fn === 'my_portal_access') {
+          return Promise.resolve({
+            data: orgCreated ? adminAccess : emptyAccess,
+            error: null,
+          });
+        }
+        if (fn === 'create_organization_with_owner') {
+          orgCreated = true;
+          return Promise.resolve({ data: { organization_id: 'org-qa-1' }, error: null });
+        }
+        return Promise.resolve({ data: null, error: null });
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/auth/callback']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByLabelText('Organization Admin sidebar')).toBeInTheDocument();
+      const createCalls = mockRpc.mock.calls.filter(
+        (call) => call[0] === 'create_organization_with_owner',
+      );
+      expect(createCalls).toHaveLength(1);
+    });
+
+    it('B-7: shows waiting message while a fresh creating lock exists, then succeeds once access appears', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const userId = 'qa-fresh-lock-user';
+        const lockKey = `yajamaan-org-provision:${userId}`;
+        window.localStorage.setItem(
+          lockKey,
+          JSON.stringify({ state: 'creating', at: Date.now() }),
+        );
+
+        const session = makeSession({
+          userId,
+          userMetadata: { pending_org_name: 'Fresh Lock Corp' },
+        });
+
+        let accessChecks = 0;
+        mockGetSession.mockResolvedValue({ data: { session } });
+        mockRpc.mockImplementation((fn: string) => {
+          if (fn === 'my_portal_access') {
+            accessChecks += 1;
+            // First 2 checks (initial + 1st poll) return empty; 3rd check returns org access.
+            return Promise.resolve({
+              data: accessChecks >= 3 ? adminAccess : emptyAccess,
+              error: null,
+            });
+          }
+          return Promise.resolve({ data: null, error: null });
+        });
+
+        render(
+          <MemoryRouter initialEntries={['/auth/callback']}>
+            <AppRoutes />
+          </MemoryRouter>,
+        );
+
+        expect(
+          await screen.findByText('Still setting up your workspace… please wait'),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/no workspace access/i)).not.toBeInTheDocument();
+
+        // Advance past two 2-second poll intervals.
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(screen.queryByText(/no workspace access/i)).not.toBeInTheDocument();
+
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(await screen.findByLabelText('Organization Admin sidebar')).toBeInTheDocument();
+
+        const createCalls = mockRpc.mock.calls.filter(
+          (call) => call[0] === 'create_organization_with_owner',
+        );
+        expect(createCalls).toHaveLength(0);
+        expect(accessChecks).toBeGreaterThanOrEqual(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('XSS & unusual input handling on Employees page', () => {
@@ -435,15 +534,20 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
       expect(canAccessPath(adminAccess, '/organization/employees')).toBe(true);
     });
 
-    it('documents /organization/../employee behavior in canAccessPath', () => {
-      // Currently matchesPathBoundary checks startsWith('/organization/') without
-      // normalizing '..' segments. Documented in docs/qa/stage3b-2.md.
-      expect(canAccessPath(adminAccess, '/organization/../employee')).toBe(true);
+    it('rejects /organization/../employee and traversal tricks in canAccessPath', () => {
+      // Changed per QA B-6
+      expect(canAccessPath(adminAccess, '/organization/../employee')).toBe(false);
+      expect(canAccessPath(adminAccess, '/organization\\..\\employee')).toBe(false);
+      expect(canAccessPath(adminAccess, '/organization/%2e%2e/employee')).toBe(false);
+      expect(canAccessPath(adminAccess, '/organization/%2E%2E/employee')).toBe(false);
+      expect(canAccessPath(adminAccess, '/organization/%2femployee')).toBe(false);
+      expect(canAccessPath(adminAccess, '/organization/%5Cemployee')).toBe(false);
     });
   });
 
   describe('Employees invoke error handling (B-5 finding)', () => {
-    it('documents that parseInvokeError currently surfaces non-429/500 server messages', async () => {
+    it('never surfaces raw server messages for 403 and other non-409/429/500 statuses', async () => {
+      // Changed per QA B-5
       const user = userEvent.setup();
       mockGetSession.mockResolvedValue({ data: { session: makeSession({ userId: 'user-owner' }) } });
       mockRpc.mockResolvedValue({ data: adminAccess, error: null });
@@ -469,8 +573,58 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
       await user.click(screen.getByRole('button', { name: 'Send invitation' }));
 
       const alert = await screen.findByRole('alert');
-      // Finding B-5: Requirement says server message should be shown ONLY for 201/409.
-      expect(alert).toHaveTextContent('RAW_SERVER_DETAIL_FOR_403');
+      expect(alert).toHaveTextContent('Unable to process invitation');
+      expect(alert).not.toHaveTextContent('RAW_SERVER_DETAIL_FOR_403');
+    });
+
+    it('shows server message for 409 and wait message for 500', async () => {
+      const user = userEvent.setup();
+      mockGetSession.mockResolvedValue({ data: { session: makeSession({ userId: 'user-owner' }) } });
+      mockRpc.mockResolvedValue({ data: adminAccess, error: null });
+      mockInvoke.mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 409,
+          context: {
+            status: 409,
+            json: async () => ({ error: 'This user is already a member of the workspace.' }),
+          },
+        },
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/organization/employees']}>
+          <AppRoutes />
+        </MemoryRouter>,
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'Invite employee' }));
+      await user.type(await screen.findByLabelText('Email'), 'member@example.com');
+      await user.click(screen.getByRole('button', { name: 'Send invitation' }));
+
+      const alert409 = await screen.findByRole('alert');
+      expect(alert409).toHaveTextContent('This user is already a member of the workspace.');
+
+      mockInvoke.mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 500,
+          context: {
+            status: 500,
+            json: async () => ({ error: 'RAW_500_STACK' }),
+          },
+        },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Send invitation' }));
+      const alert500 = await screen.findByRole('alert');
+      expect(alert500).toHaveTextContent('Please wait a minute and try again.');
+      expect(alert500).not.toHaveTextContent('RAW_500_STACK');
+
+      mockInvoke.mockRejectedValueOnce(new Error('Network offline'));
+      await user.click(screen.getByRole('button', { name: 'Send invitation' }));
+      const alertNetwork = await screen.findByRole('alert');
+      expect(alertNetwork).toHaveTextContent('Unable to process invitation');
     });
   });
 });

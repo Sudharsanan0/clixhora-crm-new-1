@@ -5,10 +5,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth, type PortalType } from '@/lib/auth-context';
+import { derivePortalTypeFromRole } from '@/lib/roles';
 import { supabase } from '@/lib/supabase';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const WAIT_RETRY_MESSAGE = 'Please wait a minute and try again.';
+const UNABLE_TO_PROCESS_MESSAGE = 'Unable to process invitation';
 
 interface OrgRole {
   id: string;
@@ -38,10 +40,6 @@ interface RawMembership {
 interface RawProfile {
   id: string;
   full_name: string | null;
-}
-
-export function derivePortalTypeFromRole(roleKey: string): PortalType {
-  return roleKey === 'owner' || roleKey === 'admin' ? 'admin' : 'employee';
 }
 
 function getStatusBadgeClasses(status: string): string {
@@ -92,11 +90,12 @@ async function parseInvokeError(error: unknown): Promise<{ status: number | null
     return { status, message: WAIT_RETRY_MESSAGE };
   }
 
-  if (serverMessage) {
+  // Changed per QA B-5: show server message ONLY for 201 (success) and 409 (already a member).
+  if ((status === 201 || status === 409) && serverMessage) {
     return { status, message: serverMessage };
   }
 
-  return { status, message: 'Unable to process invitation' };
+  return { status, message: UNABLE_TO_PROCESS_MESSAGE };
 }
 
 export function EmployeesPage() {
@@ -272,7 +271,8 @@ export function EmployeesPage() {
       setDialogOpen(false);
       await loadData();
     } catch {
-      setInviteError(WAIT_RETRY_MESSAGE);
+      // Changed per QA B-5: network/unknown errors show the generic fallback message.
+      setInviteError(UNABLE_TO_PROCESS_MESSAGE);
     } finally {
       setSending(false);
     }

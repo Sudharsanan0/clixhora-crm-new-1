@@ -42,6 +42,17 @@ function matchesPathBoundary(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
+function hasUnsafePathTraversal(pathname: string): boolean {
+  if (pathname.includes('\\')) {
+    return true;
+  }
+  const lower = pathname.toLowerCase();
+  if (lower.includes('%2e%2e') || lower.includes('%2f') || lower.includes('%5c')) {
+    return true;
+  }
+  return pathname.split('/').some((segment) => segment === '..');
+}
+
 export function resolvePostLoginDestination(access: PortalAccess | null): string {
   const orgs = access?.organizations ?? [];
   if (orgs.length === 0) {
@@ -54,6 +65,10 @@ export function resolvePostLoginDestination(access: PortalAccess | null): string
 }
 
 export function canAccessPath(access: PortalAccess | null, pathname: string): boolean {
+  // Changed per QA B-6: reject traversal segments, backslashes, and encoded traversal before boundary check.
+  if (hasUnsafePathTraversal(pathname)) {
+    return false;
+  }
   const orgs = access?.organizations ?? [];
   if (matchesPathBoundary(pathname, '/organization')) {
     return orgs.some((org) => org.portal_type === 'admin');

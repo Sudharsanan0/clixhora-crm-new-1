@@ -11,8 +11,61 @@ import { supabase } from '@/lib/supabase';
 // double-mounts or rapid re-renders within the same tab.
 const inFlightOrgCreation = new Map<string, Promise<string>>();
 
+const ORG_LOCK_STALE_MS = 60_000;
+const LOCK_POLL_MAX_ATTEMPTS = 5;
+const LOCK_POLL_INTERVAL_MS = 2_000;
+const WAITING_FOR_WORKSPACE_MESSAGE = 'Still setting up your workspace… please wait';
+
+interface OrgLockRecord {
+  state: 'creating' | 'done';
+  at: number;
+}
+
 function getPendingOrgStorageKey(userId: string): string {
   return `yajamaan-org-provision:${userId}`;
+}
+
+function readOrgLock(raw: string | null): OrgLockRecord | null {
+  if (!raw) return null;
+  if (raw === 'done') {
+    return { state: 'done', at: 0 };
+  }
+  try {
+    const parsed = JSON.parse(raw) as { state?: unknown; at?: unknown };
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      (parsed.state === 'creating' || parsed.state === 'done') &&
+      typeof parsed.at === 'number' &&
+      Number.isFinite(parsed.at)
+    ) {
+      return { state: parsed.state, at: parsed.at };
+    }
+  } catch {
+    // Malformed or legacy un-timestamped lock value; treat as stale.
+  }
+  return null;
+}
+
+function isFreshCreatingLock(lock: OrgLockRecord | null): boolean {
+  return lock?.state === 'creating' && Date.now() - lock.at <= ORG_LOCK_STALE_MS;
+}
+
+function writeOrgLock(lockKey: string, state: 'creating' | 'done'): void {
+  try {
+    window.localStorage.setItem(
+      lockKey,
+      JSON.stringify({ state, at: Date.now() } satisfies OrgLockRecord),
+    );
+  } catch {
+    // Ignore storage failures (e.g. private browsing); DB advisory lock also protects.
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
 }
 
 async function provisionOrganizationOnce(
@@ -27,14 +80,14 @@ async function provisionOrganizationOnce(
   const task = (async (): Promise<string> => {
     const lockKey = getPendingOrgStorageKey(userId);
     try {
-      const state = window.localStorage.getItem(lockKey);
-      if (state === 'done') {
+      const lock = readOrgLock(window.localStorage.getItem(lockKey));
+      if (lock?.state === 'done') {
         return 'already_done';
       }
-      if (state === 'creating') {
+      if (isFreshCreatingLock(lock)) {
         return 'in_progress';
       }
-      window.localStorage.setItem(lockKey, 'creating');
+      writeOrgLock(lockKey, 'creating');
     } catch {
       // Ignore storage failures (e.g. private browsing); DB advisory lock also protects.
     }
@@ -67,11 +120,7 @@ async function provisionOrganizationOnce(
         // Non-fatal; membership check on subsequent visits prevents duplicate orgs.
       }
 
-      try {
-        window.localStorage.setItem(lockKey, 'done');
-      } catch {
-        // ignore
-      }
+      writeOrgLock(lockKey, 'done');
 
       return 'created';
     } catch {
@@ -108,15 +157,14 @@ export function AuthCallbackPage() {
     urlError ? 'This confirmation link is invalid or has expired. Please sign in or request a new link.' : null,
   );
 
-  useEffect(() => {
-    if (urlError || loading || handledRef.current) {
-      return;
-    }
+  const displayedError =
+    errorMessage ??
+    (!urlError && !loading && !session
+      ? 'This confirmation link is invalid or has expired. Please sign in or try signing up again.'
+      : null);
 
-    if (!session) {
-      setErrorMessage(
-        'This confirmation link is invalid or has expired. Please sign in or try signing up again.',
-      );
+  useEffect(() => {
+    if (urlError || loading || !session || handledRef.current) {
       return;
     }
 
@@ -158,6 +206,23 @@ export function AuthCallbackPage() {
           return;
         }
 
+        if (outcome === 'in_progress') {
+          setStatusMessage(WAITING_FOR_WORKSPACE_MESSAGE);
+          for (let attempt = 0; attempt < LOCK_POLL_MAX_ATTEMPTS; attempt += 1) {
+            await delay(LOCK_POLL_INTERVAL_MS);
+            if (!active) return;
+
+            const polled = await refreshPortalAccess();
+            if (!active) return;
+            if ((polled?.organizations ?? []).length > 0) {
+              navigate(resolvePostLoginDestination(polled), { replace: true });
+              return;
+            }
+          }
+          setStatusMessage(WAITING_FOR_WORKSPACE_MESSAGE);
+          return;
+        }
+
         const refreshed = await refreshPortalAccess();
         if (!active) return;
         if ((refreshed?.organizations ?? []).length > 0) {
@@ -195,7 +260,7 @@ export function AuthCallbackPage() {
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
         <Card className="w-full max-w-md border-[#E9E5EF] bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          {errorMessage ? (
+          {displayedError ? (
             <>
               <CardHeader className="space-y-1">
                 <CardTitle className="text-2xl font-bold tracking-tight text-[#252238] dark:text-white">
@@ -210,7 +275,7 @@ export function AuthCallbackPage() {
                   role="alert"
                   className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200"
                 >
-                  {errorMessage}
+                  {displayedError}
                 </p>
                 <Link
                   to="/login"
