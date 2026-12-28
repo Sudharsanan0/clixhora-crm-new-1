@@ -4,13 +4,14 @@ import { PortalPlaceholderPage } from '@/components/PortalPlaceholderPage';
 import {
   RequirePortalAccess,
   RequireSession,
-  SuperAdminComingSoonPage,
+  RequireSuperAdmin,
 } from '@/components/auth/RouteGuards';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
 import {
   EMPLOYEE_NAVIGATION,
   ORGANIZATION_NAVIGATION,
+  SUPER_ADMIN_NAVIGATION,
   type PortalNavigationConfig,
 } from '@/config/navigation';
 
@@ -47,6 +48,12 @@ const EmployeesPage = lazy(() =>
 const SuperAdminLoginPage = lazy(() =>
   import('@/pages/SuperAdminLoginPage').then((m) => ({ default: m.SuperAdminLoginPage })),
 );
+const SuperAdminDashboardPage = lazy(() =>
+  import('@/pages/SuperAdminDashboardPage').then((m) => ({ default: m.SuperAdminDashboardPage })),
+);
+const SuperAdminLayout = lazy(() =>
+  import('@/layouts/SuperAdminLayout').then((m) => ({ default: m.SuperAdminLayout })),
+);
 const Stage3PlaceholderPage = lazy(() =>
   import('@/pages/Stage3PlaceholderPage').then((m) => ({ default: m.Stage3PlaceholderPage })),
 );
@@ -69,7 +76,11 @@ function RouteLoadingFallback() {
   );
 }
 
-function renderPortalRoutes(config: PortalNavigationConfig, skipPaths: ReadonlySet<string> = new Set()) {
+function renderPortalRoutes(
+  config: PortalNavigationConfig,
+  skipPaths: ReadonlySet<string> = new Set(),
+  loginPath = '/login',
+) {
   return config.groups.flatMap((group) =>
     group.items
       .filter((item) => !skipPaths.has(item.path))
@@ -89,7 +100,7 @@ function renderPortalRoutes(config: PortalNavigationConfig, skipPaths: ReadonlyS
                 portalTitle={config.portalTitle}
                 groupHeading={group.heading}
                 pageTitle={item.label}
-                loginPath="/login"
+                loginPath={loginPath}
                 isLogout={item.label === 'Logout'}
               />
             }
@@ -198,7 +209,21 @@ export function AppRoutes() {
               }
             />
 
-            <Route path="/super-admin/*" element={<SuperAdminComingSoonPage />} />
+            <Route
+              path="/super-admin"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminLayout />
+                </RequireSuperAdmin>
+              }
+            >
+              <Route index element={<SuperAdminDashboardPage />} />
+              {renderPortalRoutes(
+                SUPER_ADMIN_NAVIGATION,
+                new Set(['/super-admin']),
+                '/super-admin/login',
+              )}
+            </Route>
 
             <Route
               path="/organization"

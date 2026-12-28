@@ -55,9 +55,10 @@ test.describe('Stage 3B-1 auth redirects and public login checks', () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test('/super-admin is blocked behind the Coming in 3B-3 page', async ({ page }) => {
+  test('/super-admin when logged out redirects to /super-admin/login', async ({ page }) => {
     await page.goto('/super-admin');
-    await expect(page.getByText(/coming in 3b-3/i)).toBeVisible();
+    await expect(page).toHaveURL('/super-admin/login');
+    await expect(page.getByRole('heading', { name: 'Super Admin Login' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 });

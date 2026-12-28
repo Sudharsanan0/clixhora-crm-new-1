@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 export interface PortalLayoutProps {
   config: PortalNavigationConfig;
   showBottomBar?: boolean;
+  logoutRedirectPath?: string;
   children?: ReactNode;
 }
 
@@ -108,6 +109,7 @@ function SidebarNavList({ config, onNavigate, onLogout }: SidebarNavListProps) {
 export function PortalLayout({
   config,
   showBottomBar = false,
+  logoutRedirectPath = '/login',
   children,
 }: PortalLayoutProps) {
   const [drawerOpenForPath, setDrawerOpenForPath] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function PortalLayout({
 
   async function handleLogout() {
     await signOut();
-    navigate('/login', { replace: true });
+    navigate(logoutRedirectPath, { replace: true });
   }
 
   useEffect(() => {
