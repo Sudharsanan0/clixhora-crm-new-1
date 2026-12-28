@@ -1,6 +1,8 @@
 import { ArrowRight, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { BrandLogo } from '@/components/BrandLogo';
 import { NavIcon } from '@/components/NavIcon';
+import { LOCAL_ROUTES } from '@/config/domains';
 import { ORGANIZATION_NAVIGATION } from '@/config/navigation';
 
 const PIPELINE_COLUMNS = [
@@ -75,15 +77,21 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
 
             <div
               style={{ animationDelay: '300ms' }}
-              className="animate-hero-in mt-6 flex flex-col gap-3 sm:flex-row sm:items-center"
+              className="animate-hero-in mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
             >
+              <Link
+                to={LOCAL_ROUTES.startFreeTrial}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#6B3FD6] px-6 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-[#5831B8]"
+              >
+                <span>Start free trial</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
               <button
                 type="button"
                 onClick={onOpenDemo}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#6B3FD6] px-6 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-[#5831B8] cursor-pointer"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-6 text-sm font-semibold text-[#252238] transition-colors hover:bg-[#F5F1FA] hover:text-[#6B3FD6] dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800 cursor-pointer"
               >
                 <span>Request a Demo</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <a
                 href="#featured-showcase"

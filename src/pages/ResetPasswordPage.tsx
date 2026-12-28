@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useId, useMemo, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -7,20 +7,31 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { parseAuthUrlError } from '@/lib/auth-url';
 import { supabase } from '@/lib/supabase';
 
 const MIN_PASSWORD_LENGTH = 8;
+const INVALID_RESET_LINK_MESSAGE =
+  'This password reset link is invalid or may have expired. Please request a new reset link.';
 
 export function ResetPasswordPage() {
   const passwordId = useId();
   const confirmId = useId();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const urlError = useMemo(
+    () => parseAuthUrlError(location.search, location.hash),
+    [location.hash, location.search],
+  );
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    urlError ? INVALID_RESET_LINK_MESSAGE : null,
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,12 +135,30 @@ export function ResetPasswordPage() {
               </div>
 
               {error ? (
-                <p
+                <div
                   role="alert"
                   className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200"
                 >
-                  {error}
-                </p>
+                  <p>{error}</p>
+                  {urlError ? (
+                    <p className="mt-2 text-xs font-normal">
+                      <Link
+                        to="/forgot-password"
+                        className="font-semibold text-red-900 underline hover:no-underline dark:text-red-100"
+                      >
+                        Request a new reset link
+                      </Link>{' '}
+                      or{' '}
+                      <Link
+                        to="/login"
+                        className="font-semibold text-red-900 underline hover:no-underline dark:text-red-100"
+                      >
+                        back to login
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
 
               <Button

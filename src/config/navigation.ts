@@ -201,7 +201,7 @@ export const ORGANIZATION_NAVIGATION: PortalNavigationConfig = {
     {
       heading: 'Organization Management',
       items: [
-        { label: 'Employees', path: '/organization/settings/employees', icon: 'users' },
+        { label: 'Employees', path: '/organization/employees', icon: 'users' },
         { label: 'Teams & Departments', path: '/organization/settings/teams', icon: 'users-round' },
         { label: 'Roles & Permissions', path: '/organization/settings/roles', icon: 'lock' },
         { label: 'Integrations', path: '/organization/settings/integrations', icon: 'plug' },

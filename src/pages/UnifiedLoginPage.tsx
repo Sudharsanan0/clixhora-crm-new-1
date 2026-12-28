@@ -179,6 +179,16 @@ export function UnifiedLoginPage() {
                 >
                   {submitting ? 'Signing in…' : 'Sign in'}
                 </Button>
+
+                <p className="text-center text-xs text-[#777486] dark:text-slate-300">
+                  New to Yajamaan CRM?{' '}
+                  <Link
+                    to="/signup"
+                    className="font-medium text-[#6B3FD6] hover:text-[#5831B8] hover:underline dark:text-purple-300 dark:hover:text-purple-200"
+                  >
+                    Start free trial
+                  </Link>
+                </p>
               </form>
             </CardContent>
           </Card>
