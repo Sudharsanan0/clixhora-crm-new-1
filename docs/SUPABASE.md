@@ -121,6 +121,8 @@ npx supabase secrets set SITE_URL=<your-prod-url> ALLOWED_ORIGINS=<comma-separat
 
 ## 7. Creating and Removing the First Platform Admin (Super Admin) Manually
 
+Until Stage 4 role checks are complete, only ONE platform user may exist, with platform_role = 'owner'.
+
 Nobody can promote themselves (or anyone else) to a platform admin through the app: `platform_users` has **no** `INSERT`, `UPDATE`, or `DELETE` grants or RLS policies for `anon` or `authenticated`. Every addition or removal is done **by hand with the senior engineer**, running manual SQL as `postgres` in the **Supabase Dashboard → SQL Editor**.
 
 ### Prerequisites (must happen first)
