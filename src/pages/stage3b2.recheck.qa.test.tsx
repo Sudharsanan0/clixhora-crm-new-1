@@ -366,7 +366,7 @@ describe('Stage 3B-2 Re-check Adversarial Suite (B-5, B-6, B-7)', () => {
         }
 
         await waitFor(() => {
-          expect(accessChecks).toBe(6); // 1 initial + 5 polls
+          expect(accessChecks).toBe(7); // 1 AuthProvider init + 1 callback check + 5 polls
         });
         expect(
           screen.getByText('Still setting up your workspace… please wait'),

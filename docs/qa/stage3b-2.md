@@ -124,6 +124,64 @@ Conditions to track before production / Stage 3 exit:
 2. Complete manual QA on the online dev project using [stage3b-2-manual.md](file:///Users/fci/dev/clixhora-crm/docs/qa/stage3b-2-manual.md).
 3. Fix **B-5** (restrict `parseInvokeError` server messages strictly to status `409`; show generic fallback for all other non-429/500 errors) and track Low findings **B-6** and **B-7** in a follow-up PR.
 
+---
+
+## 7. Re-check (B-5, B-6, B-7)
+
+- **Commit Re-checked:** `9b3b36e` (`fix: QA 3B-2 findings B-5, B-6, B-7`) on `feature/auth-frontend-signup-invite`
+- **Date:** 2026-12-28
+- **Environment:** macOS 12 (MacBook Air 2017) — Playwright runs in GitHub Actions CI
+
+### Build, Lint & Test Counts
+| Check | Result | Details |
+|---|---|---|
+| `npm run build` | **PASS** | `tsc -b && vite build` — 2335 modules transformed, built in 1.10s |
+| `npm run lint` | **PASS** | `oxlint` — **1 warning, 0 errors** across 99 files (down from 3 warnings; only `src/pages/EmployeesPage.tsx:209:10` `react(set-state-in-effect)` remains) |
+| `npm run test` | **PASS** | **10 test files, 85/85 tests passed** (26.23s) |
+
+#### Per-file Vitest counts
+- `src/pages/stage3b2.recheck.qa.test.tsx`: **5 passed / 0 failed** (new)
+- `src/pages/stage3b2.qa.test.tsx`: **12 passed / 0 failed**
+- `src/components/auth/stage3b1.qa.test.tsx`: **21 passed / 0 failed**
+- `src/pages/stage3b2.test.tsx`: **14 passed / 0 failed**
+- `src/components/LoginPage.test.tsx`: **16 passed / 0 failed**
+- `src/pages/LandingPage.test.tsx`: **2 passed / 0 failed**
+- `src/layouts/PortalLayout.test.tsx`: **6 passed / 0 failed**
+- `src/lib/supabase.test.ts`: **3 passed / 0 failed**
+- `src/components/ConfigurationErrorPage.test.tsx`: **2 passed / 0 failed**
+- `src/config/navigation.test.ts`: **4 passed / 0 failed**
+
+### Fix Verification Table
+| Finding | Severity | Status | Verification Evidence |
+|---|---|---|---|
+| **B-5** | Medium | **FIXED** | `src/pages/EmployeesPage.tsx` `parseInvokeError` returns `serverMessage` only for `status === 201 || status === 409`; returns `WAIT_RETRY_MESSAGE` for `429`/`500`; returns `'Unable to process invitation'` for all other statuses (`400`, `401`, `403`, `502`, `503`) and network/unknown errors. Verified in `src/pages/stage3b2.recheck.qa.test.tsx`. |
+| **B-6** | Low | **FIXED** | `src/lib/auth-context.ts` `canAccessPath` runs `hasUnsafePathTraversal(pathname)` before `matchesPathBoundary`, returning `false` for `..` segments, `\`, and case-insensitive `%2e%2e`, `%2f`, `%5c`. Valid paths including `/organization/a..b` remain allowed. |
+| **B-7** | Low | **FIXED** | `src/pages/AuthCallbackPage.tsx` stores locks as JSON `{ state: 'creating' | 'done', at: <timestamp> }`. Locks older than 60s, malformed JSON, and legacy un-timestamped `'creating'` values are treated as stale and proceed. Fresh `'creating'` locks show `"Still setting up your workspace… please wait"`, poll `refreshPortalAccess()` up to 5 times spaced 2s apart, and never redirect to `/no-workspace-access`. JSON `'done'` locks skip `create_organization_with_owner`. |
+
+### Diff Audit of `src/pages/stage3b2.qa.test.tsx` (`02621d7..9b3b36e`)
+- Only the B-5 and B-6 "documents" tests were updated to assert the new behaviour (with `// Changed per QA B-5` and `// Changed per QA B-6`), plus new B-5 and B-7 tests were added.
+- **No removed, skipped, or weakened assertions.**
+
+### Adversarial Tests Added (`src/pages/stage3b2.recheck.qa.test.tsx`)
+1. `B-5 adversarial`: blocks raw server text for `400`, `401`, `403`, `502`, `503`, `429`, `500`, and network errors; allows server message for `409`; falls back to generic message for blank `409` body.
+2. `B-6 adversarial`: rejects 14 traversal, backslash, and mixed-case encoded variants for both admin and employee access; keeps legitimate paths (including `/organization/a..b`) allowed.
+3. `B-7 adversarial`: treats malformed JSON and legacy un-timestamped `'creating'` locks as stale and creates once.
+4. `B-7 adversarial`: exhausts all 5 polls (7 total `my_portal_access` calls including AuthProvider init and initial callback check) under a fresh lock without redirecting to `/no-workspace-access` and without calling `create_organization_with_owner`.
+5. `B-7 adversarial`: does not call `create_organization_with_owner` when a JSON `'done'` lock exists.
+
+### Break-It Proof
+1. Temporarily bypassed `hasUnsafePathTraversal(pathname)` in `src/lib/auth-context.ts` (`if (false && hasUnsafePathTraversal(pathname))`).
+2. Ran: `npx vitest run src/pages/stage3b2.recheck.qa.test.tsx -t "B-6 adversarial"`
+3. **Result:** Command exited with code `1` — **1 failed / 4 skipped**:
+   - `AssertionError: admin should reject /organization/..: expected true to be false`
+4. Reverted via `git checkout -- src/lib/auth-context.ts` and verified empty `git diff src/lib/auth-context.ts`.
+
+### Re-check Decision
+
+**Decision: PASS**
+
+All three findings (**B-5**, **B-6**, **B-7**) are fixed and verified by independent adversarial tests, break-it proof, clean diff audit, build, lint (0 errors, 1 non-blocking warning), and 85/85 passing Vitest tests. Remaining external check before merge: GitHub Actions CI Playwright run and manual online dev verification.
+
 
 ---
 
