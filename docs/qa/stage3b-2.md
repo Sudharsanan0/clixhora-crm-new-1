@@ -123,3 +123,67 @@ Conditions to track before production / Stage 3 exit:
 1. **GitHub Actions CI** must pass Playwright E2E checks (`tests/e2e/stage3b-2-signup-invite.spec.ts` and existing specs) on this PR.
 2. Complete manual QA on the online dev project using [stage3b-2-manual.md](file:///Users/fci/dev/clixhora-crm/docs/qa/stage3b-2-manual.md).
 3. Fix **B-5** (restrict `parseInvokeError` server messages strictly to status `409`; show generic fallback for all other non-429/500 errors) and track Low findings **B-6** and **B-7** in a follow-up PR.
+
+
+---
+
+## 7. Re-check (B-5, B-6, B-7)
+
+- **Commit re-checked:** `9b3b36e` (`fix: QA 3B-2 findings B-5, B-6, B-7`) on `feature/auth-frontend-signup-invite`
+- **Date:** 2026-12-28
+- **Environment:** macOS 12 (local only; Playwright runs in GitHub Actions CI)
+
+### Build, Lint & Test Counts
+
+| Check | Result | Details |
+|---|---|---|
+| `npm run build` | **PASS** | `tsc -b && vite build` — 2335 modules transformed, built in 963ms |
+| `npm run lint` | **PASS** | `oxlint` — **1 warning, 0 errors** across 98 files (143ms). Previous `only-export-components` warning in `EmployeesPage.tsx` (moved to `src/lib/roles.ts`) and `set-state-in-effect` warning in `AuthCallbackPage.tsx` are both resolved. |
+| `npm run test` (baseline) | **PASS** | **9 test files, 80/80 tests passed** (23.47s) |
+| `npx vitest run src/pages/stage3b2.recheck.qa.test.tsx` | **PASS** | **19/19 tests passed** (5.77s) |
+| Combined total (9 baseline + 1 re-check QA file) | **PASS** | **10 test files, 99/99 tests passed** |
+
+#### Per-file Vitest counts
+- `src/pages/stage3b2.test.tsx`: **14 passed / 0 failed**
+- `src/components/auth/stage3b1.qa.test.tsx`: **21 passed / 0 failed**
+- `src/components/LoginPage.test.tsx`: **16 passed / 0 failed**
+- `src/pages/stage3b2.qa.test.tsx`: **12 passed / 0 failed**
+- `src/pages/LandingPage.test.tsx`: **2 passed / 0 failed**
+- `src/layouts/PortalLayout.test.tsx`: **6 passed / 0 failed**
+- `src/lib/supabase.test.ts`: **3 passed / 0 failed**
+- `src/components/ConfigurationErrorPage.test.tsx`: **2 passed / 0 failed**
+- `src/config/navigation.test.ts`: **4 passed / 0 failed**
+- `src/pages/stage3b2.recheck.qa.test.tsx` (new QA re-check): **19 passed / 0 failed**
+
+### Fix Verification Table
+
+| Finding | Status | Evidence (`file:line`) | Notes |
+|---|---|---|---|
+| **B-5** (`parseInvokeError` leaked server messages on non-429/500 statuses) | **FIXED** | `src/pages/EmployeesPage.tsx:89-99,274-277` | `429`/`500` return `WAIT_RETRY_MESSAGE`; `serverMessage` is returned strictly for `status === 201 \|\| status === 409`; all other statuses (`400`, `403`, `502`, `503`, `422`, `null`) and the `catch` block (network/unknown errors) return `UNABLE_TO_PROCESS_MESSAGE`. |
+| **B-6** (`canAccessPath` did not guard `..` traversal or encoded variants) | **FIXED** | `src/lib/auth-context.ts:45-54,67-71` | `hasUnsafePathTraversal` rejects backslashes (`\`), `%2e%2e`, `%2f`, `%5c` (case-insensitive), and `..` path segments before `matchesPathBoundary`. `/organization` and `/organization/leads` still return `true` for admins. |
+| **B-7** (stale `localStorage` `'creating'` lock redirected immediately to `/no-workspace-access`) | **FIXED** | `src/pages/AuthCallbackPage.tsx:14-64,80-94,211-226` | Lock records store `{ state, at }`. `ORG_LOCK_STALE_MS = 60_000`. Stale locks (> 60 s) and corrupt/non-finite JSON return `null` from `readOrgLock` and proceed safely to provision. Fresh locks (≤ 60 s) display `'Still setting up your workspace… please wait'`, poll `refreshPortalAccess()` up to 5 times at 2 s intervals, and stay on the waiting message without redirecting to `/no-workspace-access`. |
+
+### New Findings
+
+- **None (0 Critical, 0 High, 0 Medium).**
+- **Informational (Low / DX only):**
+  - `src/pages/EmployeesPage.tsx:209:10` still has 1 `oxlint` warning (`react(set-state-in-effect)`). Non-blocking performance/DX warning.
+  - `hasUnsafePathTraversal` in `src/lib/auth-context.ts:45-54` checks single-encoded traversal (`%2e%2e`, `%2f`, `%5c`) and raw `..`/`\`, not double-encoded forms (e.g. `%252e%252e`). React Router does not double-decode URLs and RLS enforces real authorization, so no action required.
+
+### Break-It Proof (B-5)
+1. Temporarily reverted the B-5 allowlist guard in `src/pages/EmployeesPage.tsx:93-96` so any truthy `serverMessage` was returned regardless of status code.
+2. Ran: `npx vitest run src/pages/stage3b2.recheck.qa.test.tsx -t "B-5:"`
+3. **Result:** Command exited with code `1` — **5 failed / 4 passed / 10 skipped**:
+   - `400 error body` — received `INJECTED_400_DETAIL` instead of `Unable to process invitation`
+   - `403 error body` — received `INJECTED_403_DETAIL` instead of `Unable to process invitation`
+   - `502 error body` — received `INJECTED_502_GATEWAY` instead of `Unable to process invitation`
+   - `503 error body` — received `INJECTED_503_UNAVAILABLE` instead of `Unable to process invitation`
+   - `JSON body with injected message field` — received `INJECTED_JSON_MESSAGE_FIELD` instead of `Unable to process invitation`
+   - (`network error`, `409`, `429`, `500` stayed passing as expected.)
+4. Reverted `src/pages/EmployeesPage.tsx` and verified `git diff src/pages/EmployeesPage.tsx` produced empty output.
+
+### Decision
+
+**Decision: PASS**
+
+All three findings (**B-5**, **B-6**, **B-7**) are **FIXED** and verified by targeted adversarial tests (`src/pages/stage3b2.recheck.qa.test.tsx`, 19/19 passing) plus the B-5 break-it proof. Build, lint (0 errors, 1 DX warning), and all 99/99 Vitest unit/QA tests pass. (Playwright E2E tests remain to be verified in GitHub Actions CI, and manual Supabase checks per [stage3b-2-manual.md](file:///Users/fci/dev/clixhora-crm/docs/qa/stage3b-2-manual.md) still apply before production.)
