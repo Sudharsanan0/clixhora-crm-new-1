@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, auth;
 
-select plan(37);
+select plan(38);
 
 -- Test fixtures (all rolled back at the end of this transaction)
 insert into auth.users (
@@ -116,9 +116,10 @@ select is_empty(
   $$ update public.organizations set name = 'Hacked' where id = '11111111-1111-4111-8111-111111111102' returning 1 $$,
   'Test Realty user cannot UPDATE Test Academy organization'
 );
-select is_empty(
-  $$ delete from public.organizations where id = '11111111-1111-4111-8111-111111111102' returning 1 $$,
-  'Test Realty user cannot DELETE Test Academy organization'
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
+select throws_ok(
+  $$ delete from public.organizations where id = '11111111-1111-4111-8111-111111111102' $$,
+  '42501', null, 'Test Realty user cannot DELETE Test Academy organization'
 );
 
 -- 2. profiles: sees own + Realty Rep (shared active org), NOT Academy Admin
@@ -269,10 +270,18 @@ select throws_ok(
   $$ insert into public.audit_logs (organization_id, action, entity_type) values ('11111111-1111-4111-8111-111111111102', 'fake', 'org') $$,
   '42501', null, 'Direct INSERT into audit_logs is blocked for authenticated users'
 );
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
 select throws_ok(
   $$ select public.log_audit('11111111-1111-4111-8111-111111111102', 'fake', 'org', 'id') $$,
-  'P0001', null, 'log_audit blocks writing an audit log for another organization'
+  '42501', null, 'log_audit blocks writing an audit log for another organization (direct call denied)'
 );
+reset role;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","role":"authenticated","aal":"aal1"}';
+select throws_ok(
+  $$ select public.log_audit('11111111-1111-4111-8111-111111111102', 'fake', 'org', 'id') $$,
+  'P0001', null, 'log_audit blocks writing an audit log for another organization (SECURITY DEFINER internal check)'
+);
+set local role authenticated;
 
 -- 10. platform_users: normal org admin sees 0 rows
 select is(

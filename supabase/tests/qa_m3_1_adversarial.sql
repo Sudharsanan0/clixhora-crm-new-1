@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, auth;
 
-select plan(79);
+select plan(83);
 
 -- ---------------------------------------------------------------------------
 -- Test fixtures (rolled back at the end of transaction)
@@ -374,15 +374,31 @@ select throws_ok(
 );
 
 -- 1f. Restricted tables & audit_logs checks
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
 select throws_ok(
   $$ select public.log_audit('11111111-1111-4111-8111-111111111102', 'rogue', 'org', 'id') $$,
-  'P0001', null, 'QA: Realty admin cannot call log_audit for Academy'
+  '42501', null, 'QA: Realty admin cannot call log_audit for Academy (direct call denied)'
 );
+reset role;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","role":"authenticated","aal":"aal1"}';
+select throws_ok(
+  $$ select public.log_audit('11111111-1111-4111-8111-111111111102', 'rogue', 'org', 'id') $$,
+  'P0001', null, 'QA: Realty admin cannot call log_audit for Academy (SECURITY DEFINER internal check)'
+);
+set local role authenticated;
 
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
 select throws_ok(
   $$ select public.log_audit(null, 'platform.hack', 'platform', 'id') $$,
-  'P0001', null, 'QA: Realty admin cannot call log_audit with null org (platform-wide)'
+  '42501', null, 'QA: Realty admin cannot call log_audit with null org (platform-wide) (direct call denied)'
 );
+reset role;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","role":"authenticated","aal":"aal1"}';
+select throws_ok(
+  $$ select public.log_audit(null, 'platform.hack', 'platform', 'id') $$,
+  'P0001', null, 'QA: Realty admin cannot call log_audit with null org (platform-wide) (SECURITY DEFINER internal check)'
+);
+set local role authenticated;
 
 select throws_ok(
   $$ update public.audit_logs set action = 'tamper' where id = '77777777-7777-4777-8777-777777777701' $$,
@@ -495,10 +511,18 @@ select throws_ok(
   '42501', null, 'QA: Deactivated admin cannot INSERT teams in former org'
 );
 
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
 select throws_ok(
   $$ select public.log_audit('11111111-1111-4111-8111-111111111101', 'ghost', 'org', '1') $$,
-  'P0001', null, 'QA: Deactivated admin cannot call log_audit for former org'
+  '42501', null, 'QA: Deactivated admin cannot call log_audit for former org (direct call denied)'
 );
+reset role;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","role":"authenticated","aal":"aal1"}';
+select throws_ok(
+  $$ select public.log_audit('11111111-1111-4111-8111-111111111101', 'ghost', 'org', '1') $$,
+  'P0001', null, 'QA: Deactivated admin cannot call log_audit for former org (SECURITY DEFINER internal check)'
+);
+set local role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 6. Platform user aal1 vs aal2 across tables
@@ -514,10 +538,18 @@ set local request.jwt.claims = '{"sub":"ffffffff-ffff-4fff-8fff-fffffffffff1","r
 select is((select count(*)::int from public.organizations), 2, 'QA: Platform user aal2 sees all 2 organizations');
 select is((select count(*)::int from public.departments), 2, 'QA: Platform user aal2 sees all 2 departments');
 select is((select count(*)::int from public.audit_logs), 2, 'QA: Platform user aal2 sees all 2 audit_logs');
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
+select throws_ok(
+  $$ select public.log_audit(null, 'platform.check', 'system', 'ok') $$,
+  '42501', null, 'QA: Platform user aal2 can call log_audit with null org (direct call denied)'
+);
+reset role;
+set local request.jwt.claims = '{"sub":"ffffffff-ffff-4fff-8fff-fffffffffff1","role":"authenticated","aal":"aal2"}';
 select lives_ok(
   $$ select public.log_audit(null, 'platform.check', 'system', 'ok') $$,
-  'QA: Platform user aal2 can call log_audit with null org'
+  'QA: Platform user aal2 can call log_audit with null org (SECURITY DEFINER internal check)'
 );
+set local role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 7. Role anon reads NOTHING from any of the 11 tables
