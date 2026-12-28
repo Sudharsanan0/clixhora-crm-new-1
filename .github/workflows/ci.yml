@@ -44,6 +44,12 @@ jobs:
       - name: Run Edge Function Deno tests
         run: deno test --no-lock --allow-env supabase/functions/
 
+      - name: Block leftover break-it / temp test hacks
+        run: |
+          if git grep -n -i -E "BREAK-IT|TEMP BREAK|TEMPORARY BYPASS" -- src supabase tests scripts; then
+            echo "Found leftover break-it code. Remove it before merging."
+            exit 1
+          fi
       - name: Lint
         run: npm run lint
 
