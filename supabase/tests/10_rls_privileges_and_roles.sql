@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, auth;
 
-select plan(26);
+select plan(27);
 
 -- Test fixtures (all rolled back at the end of this transaction)
 insert into auth.users (
@@ -153,6 +153,24 @@ select throws_ok(
   $$,
   'P0001', null, 'Even an org admin cannot change their own role_id'
 );
+-- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
+select throws_ok(
+  $$
+    select public.log_audit(
+      '11111111-1111-4111-8111-111111111101',
+      'member.invited',
+      'organization_membership',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+      null,
+      '{"portal_type":"employee"}'::jsonb,
+      'Invited sales rep'
+    )
+  $$,
+  '42501', null,
+  'Org member can call log_audit for own organization (direct call denied)'
+);
+reset role;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","role":"authenticated","aal":"aal1"}';
 select lives_ok(
   $$
     select public.log_audit(
@@ -165,8 +183,9 @@ select lives_ok(
       'Invited sales rep'
     )
   $$,
-  'Org member can call log_audit for own organization'
+  'Org member can call log_audit for own organization (SECURITY DEFINER internal check)'
 );
+set local role authenticated;
 select is(
   (
     select count(*)::int
