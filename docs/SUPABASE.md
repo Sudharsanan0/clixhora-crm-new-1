@@ -119,13 +119,21 @@ npx supabase secrets set SITE_URL=<your-prod-url> ALLOWED_ORIGINS=<comma-separat
 
 ---
 
-## 7. Creating the First Platform Admin (Super Admin) Manually
+## 7. Creating and Removing the First Platform Admin (Super Admin) Manually
 
-Nobody can promote themselves to a platform admin through the app (`platform_users` has no `INSERT` policy for `authenticated`). The first Super Admin must be created manually by a human in the **Supabase Dashboard → SQL Editor** after that person signs up or is invited in **Authentication → Users** (and enrolls TOTP MFA so their session reaches `aal2`):
+Nobody can promote themselves (or anyone else) to a platform admin through the app: `platform_users` has **no** `INSERT`, `UPDATE`, or `DELETE` grants or RLS policies for `anon` or `authenticated`. Every addition or removal is done **by hand with the senior engineer**, running manual SQL as `postgres` in the **Supabase Dashboard → SQL Editor**.
+
+### Prerequisites (must happen first)
+
+1. The user **signs up** (or accepts an invite) so their row exists in `auth.users`.
+2. The user **enrols MFA (TOTP)** in the app before being granted access. `public.is_platform_admin()` returns `false` unless **both** a `platform_users` row exists **and** the session JWT has `aal = 'aal2'`.
+
+### Granting Super Admin access
 
 ```sql
--- Run ONLY in the Supabase Dashboard SQL Editor (never in app code or migrations).
--- Replace the email with the real Clixhora founder/admin email after their auth user exists.
+-- Run ONLY by hand with the senior engineer in the Supabase Dashboard SQL Editor
+-- (never in app code or migrations).
+-- Replace the email with the real Clixhora staff email after signup + TOTP MFA enrolment.
 insert into public.platform_users (user_id, platform_role)
 select id, 'owner'
 from auth.users
@@ -133,6 +141,22 @@ where email = 'founder@clixhora.com';
 ```
 
 > **Warning:** Double-check the email address before running this SQL. A `platform_users` row with `owner` grants cross-tenant Super Admin access once the user verifies MFA (`aal2`).
+
+### Removing a Super Admin
+
+Run this by hand with the senior engineer in the **Supabase Dashboard → SQL Editor**:
+
+```sql
+-- Run ONLY in the Supabase Dashboard SQL Editor.
+delete from public.platform_users
+where user_id = (
+  select id
+  from auth.users
+  where email = 'founder@clixhora.com'
+);
+```
+
+Because `is_platform_admin()` checks `public.platform_users` on every request, access is revoked immediately on the user's next API/database call. If the person is leaving Clixhora completely, also disable or remove their account in **Authentication → Users**.
 
 ---
 
