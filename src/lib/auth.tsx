@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import {
@@ -43,8 +43,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [portalAccess, setPortalAccess] = useState<PortalAccess | null>(null);
   const [loading, setLoading] = useState(true);
   const [accessLoading, setAccessLoading] = useState(false);
+  const fetchedForUserIdRef = useRef<string | null>(null);
+  const initCompletedRef = useRef(false);
 
-  const fetchPortalAccess = useCallback(async (): Promise<PortalAccess | null> => {
+  const fetchPortalAccess = useCallback(async (userId?: string | null): Promise<PortalAccess | null> => {
+    if (userId) {
+      fetchedForUserIdRef.current = userId;
+    }
     setAccessLoading(true);
     try {
       const { data, error } = await supabase.rpc('my_portal_access');
@@ -73,15 +78,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const initialSession = data.session ?? null;
         setSession(initialSession);
         if (initialSession) {
-          await fetchPortalAccess();
+          await fetchPortalAccess(initialSession.user.id);
         } else {
+          fetchedForUserIdRef.current = null;
           setPortalAccess(null);
         }
       } catch {
         if (!active) return;
+        fetchedForUserIdRef.current = null;
         setSession(null);
         setPortalAccess(null);
       } finally {
+        initCompletedRef.current = true;
         if (active) {
           setLoading(false);
         }
@@ -90,14 +98,30 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     void init();
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
-      setSession(nextSession ?? null);
-      if (nextSession) {
-        void fetchPortalAccess();
-      } else {
+      const next = nextSession ?? null;
+      setSession(next);
+
+      if (!next) {
+        fetchedForUserIdRef.current = null;
         setPortalAccess(null);
+        return;
       }
+
+      // Skip INITIAL_SESSION (handled by init) and TOKEN_REFRESHED / duplicate SIGNED_IN
+      // for a user whose portal access was already fetched on this session.
+      if (event === 'INITIAL_SESSION' || !initCompletedRef.current) {
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        return;
+      }
+      if (fetchedForUserIdRef.current === next.user.id) {
+        return;
+      }
+
+      void fetchPortalAccess(next.user.id);
     });
 
     return () => {
@@ -117,7 +141,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           return { error: GENERIC_LOGIN_ERROR, access: null };
         }
         setSession(data.session);
-        const access = await fetchPortalAccess();
+        const access = await fetchPortalAccess(data.session.user.id);
         return { error: null, access };
       } catch {
         return { error: GENERIC_LOGIN_ERROR, access: null };
@@ -130,10 +154,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       await supabase.auth.signOut();
     } finally {
+      fetchedForUserIdRef.current = null;
       setSession(null);
       setPortalAccess(null);
     }
   }, []);
+
+  const refreshPortalAccess = useCallback(async (): Promise<PortalAccess | null> => {
+    return fetchPortalAccess(session?.user.id ?? fetchedForUserIdRef.current);
+  }, [fetchPortalAccess, session?.user.id]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -144,9 +173,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       accessLoading,
       signIn,
       signOut,
-      refreshPortalAccess: fetchPortalAccess,
+      refreshPortalAccess,
     }),
-    [session, portalAccess, loading, accessLoading, signIn, signOut, fetchPortalAccess],
+    [session, portalAccess, loading, accessLoading, signIn, signOut, refreshPortalAccess],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

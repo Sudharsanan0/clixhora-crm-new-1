@@ -36,6 +36,11 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const GENERIC_LOGIN_ERROR = 'Email or password is incorrect.';
 export const FORGOT_PASSWORD_MESSAGE = "If an account exists, we've sent a reset link.";
+export const SIGNUP_CHECK_EMAIL_MESSAGE = 'Check your email to confirm your account';
+
+function matchesPathBoundary(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
 
 export function resolvePostLoginDestination(access: PortalAccess | null): string {
   const orgs = access?.organizations ?? [];
@@ -50,10 +55,10 @@ export function resolvePostLoginDestination(access: PortalAccess | null): string
 
 export function canAccessPath(access: PortalAccess | null, pathname: string): boolean {
   const orgs = access?.organizations ?? [];
-  if (pathname.startsWith('/organization')) {
+  if (matchesPathBoundary(pathname, '/organization')) {
     return orgs.some((org) => org.portal_type === 'admin');
   }
-  if (pathname.startsWith('/employee')) {
+  if (matchesPathBoundary(pathname, '/employee')) {
     return orgs.some((org) => org.portal_type === 'employee');
   }
   return false;

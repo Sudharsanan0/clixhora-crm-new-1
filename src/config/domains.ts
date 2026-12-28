@@ -15,7 +15,7 @@ export const LOCAL_ROUTES = {
   organizationPortal: '/organization',
   employeeLogin: '/employee/login',
   employeePortal: '/employee',
-  startFreeTrial: '/start-free-trial',
+  startFreeTrial: '/signup',
 } as const;
 
 export const CRM_ROUTES = {

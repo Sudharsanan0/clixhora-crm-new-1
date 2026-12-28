@@ -32,6 +32,18 @@ const ForgotPasswordPage = lazy(() =>
 const ResetPasswordPage = lazy(() =>
   import('@/pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
 );
+const SignupPage = lazy(() =>
+  import('@/pages/SignupPage').then((m) => ({ default: m.SignupPage })),
+);
+const AuthCallbackPage = lazy(() =>
+  import('@/pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
+);
+const AcceptInvitePage = lazy(() =>
+  import('@/pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })),
+);
+const EmployeesPage = lazy(() =>
+  import('@/pages/EmployeesPage').then((m) => ({ default: m.EmployeesPage })),
+);
 const SuperAdminLoginPage = lazy(() =>
   import('@/pages/SuperAdminLoginPage').then((m) => ({ default: m.SuperAdminLoginPage })),
 );
@@ -57,31 +69,33 @@ function RouteLoadingFallback() {
   );
 }
 
-function renderPortalRoutes(config: PortalNavigationConfig) {
+function renderPortalRoutes(config: PortalNavigationConfig, skipPaths: ReadonlySet<string> = new Set()) {
   return config.groups.flatMap((group) =>
-    group.items.map((item) => {
-      const isIndex = item.path === config.basePath;
-      const relativePath = isIndex
-        ? undefined
-        : item.path.replace(`${config.basePath}/`, '');
+    group.items
+      .filter((item) => !skipPaths.has(item.path))
+      .map((item) => {
+        const isIndex = item.path === config.basePath;
+        const relativePath = isIndex
+          ? undefined
+          : item.path.replace(`${config.basePath}/`, '');
 
-      return (
-        <Route
-          key={item.path}
-          index={isIndex}
-          path={relativePath}
-          element={
-            <PortalPlaceholderPage
-              portalTitle={config.portalTitle}
-              groupHeading={group.heading}
-              pageTitle={item.label}
-              loginPath="/login"
-              isLogout={item.label === 'Logout'}
-            />
-          }
-        />
-      );
-    }),
+        return (
+          <Route
+            key={item.path}
+            index={isIndex}
+            path={relativePath}
+            element={
+              <PortalPlaceholderPage
+                portalTitle={config.portalTitle}
+                groupHeading={group.heading}
+                pageTitle={item.label}
+                loginPath="/login"
+                isLogout={item.label === 'Logout'}
+              />
+            }
+          />
+        );
+      }),
   );
 }
 
@@ -121,6 +135,16 @@ export function AppRoutes() {
             <Route path="/employee/login" element={<Navigate to="/login" replace />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route
+              path="/employee/accept-invite"
+              element={<AcceptInvitePage expectedPortal="employee" />}
+            />
+            <Route
+              path="/organization/accept-invite"
+              element={<AcceptInvitePage expectedPortal="admin" />}
+            />
 
             <Route
               path="/choose-workspace"
@@ -139,12 +163,15 @@ export function AppRoutes() {
               }
             />
 
+            <Route path="/start-free-trial" element={<Navigate to="/signup" replace />} />
             <Route
-              path="/start-free-trial"
+              path="/privacy"
               element={
                 <Stage3PlaceholderPage
-                  title="Start free trial"
-                  description="Self-serve organization signup and 14-day free trial provisioning are coming in Stage 3."
+                  title="Privacy Policy"
+                  description="Yajamaan CRM DPDP privacy notice and data-processing documentation will be published prior to commercial launch."
+                  backToPath="/"
+                  backToLabel="Back to Yajamaan CRM"
                 />
               }
             />
@@ -181,7 +208,15 @@ export function AppRoutes() {
                 </RequirePortalAccess>
               }
             >
-              {renderPortalRoutes(ORGANIZATION_NAVIGATION)}
+              <Route path="employees" element={<EmployeesPage />} />
+              <Route
+                path="settings/employees"
+                element={<Navigate to="/organization/employees" replace />}
+              />
+              {renderPortalRoutes(
+                ORGANIZATION_NAVIGATION,
+                new Set(['/organization/employees']),
+              )}
             </Route>
 
             <Route
