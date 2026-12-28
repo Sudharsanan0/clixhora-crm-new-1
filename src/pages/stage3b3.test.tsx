@@ -9,6 +9,7 @@ import { GENERIC_LOGIN_ERROR, type PortalAccess } from '@/lib/auth-context';
 import { ThemeProvider } from '@/lib/theme';
 import { SUPER_ADMIN_IDLE_TIMEOUT_MS, SuperAdminLayout } from '@/layouts/SuperAdminLayout';
 import {
+  MFA_AAL_CHECK_ERROR,
   MFA_INVALID_CODE_ERROR,
   MFA_MAX_ATTEMPTS_ERROR,
   SUPER_ADMIN_IDLE_LOGOUT_MESSAGE,
@@ -471,6 +472,71 @@ describe('Stage 3B-3 Super Admin Login, MFA, Guard & Dashboard', () => {
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: 'Super Admin Login' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(SUPER_ADMIN_IDLE_LOGOUT_MESSAGE);
+  });
+
+  it('treats an AAL error in beginMfaFlow as aal1 and continues to MFA verification without signing out', async () => {
+    const user = userEvent.setup();
+    mockMfaListFactors.mockResolvedValueOnce({
+      data: {
+        totp: [{ id: 'verified-factor-1', factor_type: 'totp', status: 'verified' }],
+        phone: [],
+        all: [{ id: 'verified-factor-1', factor_type: 'totp', status: 'verified' }],
+      },
+      error: null,
+    });
+    mockMfaGetAal.mockResolvedValueOnce({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' },
+      error: { message: 'AAL check failed' },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/login']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await submitCredentials(user);
+
+    expect(
+      await screen.findByRole('heading', { name: /enter verification code/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
+    expect(mockSignOut).not.toHaveBeenCalled();
+  });
+
+  it('signs out and shows error when post-verify AAL check errors', async () => {
+    const user = userEvent.setup();
+    mockMfaListFactors.mockResolvedValueOnce({
+      data: {
+        totp: [{ id: 'verified-factor-1', factor_type: 'totp', status: 'verified' }],
+        phone: [],
+        all: [{ id: 'verified-factor-1', factor_type: 'totp', status: 'verified' }],
+      },
+      error: null,
+    });
+    mockMfaGetAal
+      .mockResolvedValueOnce({ data: { currentLevel: 'aal1', nextLevel: 'aal2' }, error: null })
+      .mockResolvedValueOnce({
+        data: { currentLevel: 'aal2', nextLevel: 'aal2' },
+        error: { message: 'Post-verify AAL check failed' },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/login']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    await submitCredentials(user);
+    await screen.findByRole('heading', { name: /enter verification code/i });
+
+    await user.type(screen.getByLabelText(/6-digit authentication code/i), '654321');
+    await user.click(screen.getByRole('button', { name: /verify code/i }));
+
+    await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(MFA_AAL_CHECK_ERROR);
+    expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
   });
 });
 

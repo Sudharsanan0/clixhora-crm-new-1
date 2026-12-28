@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabase';
 
 export const MFA_INVALID_CODE_ERROR = 'Invalid code. Try again.';
 export const MFA_MAX_ATTEMPTS_ERROR = 'Too many invalid attempts. Please sign in again.';
+export const MFA_AAL_CHECK_ERROR = 'Unable to verify your security code. Please sign in again.';
 export const MFA_MAX_ATTEMPTS = 5;
 export const SUPER_ADMIN_IDLE_LOGOUT_MESSAGE = 'Signed out for security.';
 
@@ -94,8 +95,9 @@ export function SuperAdminLoginPage() {
     setAttempts(0);
 
     try {
-      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (aalData?.currentLevel === 'aal2') {
+      const { data: aalData, error: aalError } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (!aalError && aalData?.currentLevel === 'aal2') {
         navigate('/super-admin', { replace: true });
         return;
       }
@@ -250,14 +252,7 @@ export function SuperAdminLoginPage() {
       const { data: aalData, error: aalError } =
         await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (aalError || aalData?.currentLevel !== 'aal2') {
-        const nextAttempts = attempts + 1;
-        setAttempts(nextAttempts);
-        setCode('');
-        if (nextAttempts >= MFA_MAX_ATTEMPTS) {
-          await resetToCredentials(MFA_MAX_ATTEMPTS_ERROR);
-          return;
-        }
-        setError(MFA_INVALID_CODE_ERROR);
+        await resetToCredentials(MFA_AAL_CHECK_ERROR);
         return;
       }
 
