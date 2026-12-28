@@ -281,14 +281,14 @@ describe('Stage 3B-1 Auth frontend login & routing', () => {
     expect(await screen.findByRole('heading', { name: /no workspace access/i })).toBeInTheDocument();
   });
 
-  it('blocks /super-admin behind a Coming in 3B-3 page', async () => {
+  it('redirects logged-out /super-admin to /super-admin/login', async () => {
     render(
       <MemoryRouter initialEntries={['/super-admin']}>
         <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/coming in 3b-3/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Super Admin Login' })).toBeInTheDocument();
   });
 
   it('shows the same forgot-password message whether resetPasswordForEmail succeeds or fails', async () => {

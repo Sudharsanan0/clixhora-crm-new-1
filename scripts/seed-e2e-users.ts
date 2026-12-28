@@ -26,6 +26,7 @@ interface SeedUserSpec {
   email: string;
   fullName: string;
   membership: { roleKey: RoleKey; portalType: PortalType } | null;
+  platformRole?: 'owner';
 }
 
 const E2E_USERS: SeedUserSpec[] = [
@@ -48,6 +49,12 @@ const E2E_USERS: SeedUserSpec[] = [
     email: 'e2e-nomembership@clixhora.test',
     fullName: 'E2E No Membership User',
     membership: null,
+  },
+  {
+    email: 'e2e-platform-owner@clixhora.test',
+    fullName: 'E2E Local Platform Owner',
+    membership: null,
+    platformRole: 'owner',
   },
 ];
 
@@ -164,6 +171,22 @@ async function main(): Promise<void> {
       userId = created.user.id;
     }
 
+    if (spec.platformRole) {
+      const { error: platformError } = await admin.from('platform_users').upsert(
+        {
+          user_id: userId,
+          platform_role: spec.platformRole,
+        },
+        { onConflict: 'user_id' },
+      );
+      if (platformError) {
+        throw new Error(
+          `Failed to upsert platform_users row for ${spec.email}: ${platformError.message}`,
+        );
+      }
+      console.log(`Seeded ${spec.email} (platform_role=${spec.platformRole}, local-only)`);
+    }
+
     if (spec.membership === null) {
       const { error: deleteError } = await admin
         .from('organization_memberships')
@@ -172,7 +195,9 @@ async function main(): Promise<void> {
       if (deleteError) {
         throw new Error(`Failed to clear memberships for ${spec.email}: ${deleteError.message}`);
       }
-      console.log(`Seeded ${spec.email} (no membership)`);
+      if (!spec.platformRole) {
+        console.log(`Seeded ${spec.email} (no membership)`);
+      }
       continue;
     }
 
