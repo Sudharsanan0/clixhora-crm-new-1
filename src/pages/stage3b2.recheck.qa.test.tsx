@@ -369,8 +369,9 @@ describe('Stage 3B-2 Re-check Adversarial Suite (B-5, B-6, B-7)', () => {
           expect(accessChecks).toBe(7); // 1 AuthProvider init + 1 callback check + 5 polls
         });
         expect(
-          screen.getByText('Still setting up your workspace… please wait'),
+          screen.getByText('Still setting up. Tap Refresh in a moment.'),
         ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
         expect(screen.queryByText(/no workspace access/i)).not.toBeInTheDocument();
 
         const createCalls = mockRpc.mock.calls.filter(
