@@ -166,3 +166,25 @@ Because `is_platform_admin()` checks `public.platform_users` on every request, a
 
 - If the invite email fails after a re-invite role change, the new role is saved; retrying resends the email (QA 3B backend Finding #2).
 
+### Lost MFA phone (Super Admin) — EMERGENCY ONLY
+
+> ⚠️ Emergency only, done together with the senior. Never test this on the real Super Admin.
+> Never run the DELETE without the senior's explicit "go" for that exact command.
+
+1. Confirm the person's identity in person or by phone call. Never by email alone.
+2. Find the user id (read-only):
+   ```sql
+   select id, email from auth.users where email = 'PUT-EMAIL-HERE';
+   ```
+3. Check their MFA factors (read-only):
+   ```sql
+   select id, factor_type, status, created_at
+   from auth.mfa_factors
+   where user_id = 'PUT-USER-ID-HERE';
+   ```
+4. Only with the senior's "go": remove the factors.
+   ```sql
+   delete from auth.mfa_factors where user_id = 'PUT-USER-ID-HERE';
+   ```
+5. The person logs in at /super-admin/login and sets up MFA again on the new phone.
+6. Record in the project log: who, when, why, and who approved it.
