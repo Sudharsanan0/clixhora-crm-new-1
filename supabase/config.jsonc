@@ -286,13 +286,25 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Branded Yajamaan CRM email templates (local stack)
+      "template": {
+        "confirmation": {
+          "subject": "Confirm your Yajamaan CRM account",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "invite": {
+          "subject": "You've been invited to Yajamaan CRM",
+          "content_path": "./supabase/templates/invite.html"
+        },
+        "magic_link": {
+          "subject": "Your Yajamaan CRM sign-in link",
+          "content_path": "./supabase/templates/magic_link.html"
+        },
+        "recovery": {
+          "subject": "Reset your Yajamaan CRM password",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
