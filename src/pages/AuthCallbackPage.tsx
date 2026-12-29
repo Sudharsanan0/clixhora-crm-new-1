@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { resolvePostLoginDestination, useAuth } from '@/lib/auth-context';
 import { parseAuthUrlError } from '@/lib/auth-url';
@@ -15,6 +16,7 @@ const ORG_LOCK_STALE_MS = 60_000;
 const LOCK_POLL_MAX_ATTEMPTS = 5;
 const LOCK_POLL_INTERVAL_MS = 2_000;
 const WAITING_FOR_WORKSPACE_MESSAGE = 'Still setting up your workspace… please wait';
+const POLL_EXHAUSTED_MESSAGE = 'Still setting up. Tap Refresh in a moment.';
 
 interface OrgLockRecord {
   state: 'creating' | 'done';
@@ -146,6 +148,14 @@ export function AuthCallbackPage() {
   const location = useLocation();
   const { session, loading, refreshPortalAccess } = useAuth();
   const handledRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const urlError = useMemo(
     () => parseAuthUrlError(location.search, location.hash),
@@ -153,6 +163,8 @@ export function AuthCallbackPage() {
   );
 
   const [statusMessage, setStatusMessage] = useState('Finishing your sign-in…');
+  const [showRefresh, setShowRefresh] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     urlError ? 'This confirmation link is invalid or has expired. Please sign in or request a new link.' : null,
   );
@@ -208,6 +220,7 @@ export function AuthCallbackPage() {
 
         if (outcome === 'in_progress') {
           setStatusMessage(WAITING_FOR_WORKSPACE_MESSAGE);
+          setShowRefresh(false);
           for (let attempt = 0; attempt < LOCK_POLL_MAX_ATTEMPTS; attempt += 1) {
             await delay(LOCK_POLL_INTERVAL_MS);
             if (!active) return;
@@ -219,7 +232,8 @@ export function AuthCallbackPage() {
               return;
             }
           }
-          setStatusMessage(WAITING_FOR_WORKSPACE_MESSAGE);
+          setStatusMessage(POLL_EXHAUSTED_MESSAGE);
+          setShowRefresh(true);
           return;
         }
 
@@ -242,6 +256,45 @@ export function AuthCallbackPage() {
       active = false;
     };
   }, [loading, navigate, refreshPortalAccess, session, urlError]);
+
+  async function handleRefresh() {
+    if (!session || isRefreshing) {
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      const refreshed = await refreshPortalAccess();
+      if (!mountedRef.current) return;
+
+      if ((refreshed?.organizations ?? []).length > 0) {
+        navigate(resolvePostLoginDestination(refreshed), { replace: true });
+        return;
+      }
+
+      let hasFreshLock = false;
+      try {
+        const lock = readOrgLock(
+          window.localStorage.getItem(getPendingOrgStorageKey(session.user.id)),
+        );
+        hasFreshLock = isFreshCreatingLock(lock);
+      } catch {
+        // Keep user on the waiting screen if storage cannot be read.
+        hasFreshLock = true;
+      }
+
+      if (!hasFreshLock) {
+        navigate('/no-workspace-access', { replace: true });
+        return;
+      }
+
+      setStatusMessage(POLL_EXHAUSTED_MESSAGE);
+    } finally {
+      if (mountedRef.current) {
+        setIsRefreshing(false);
+      }
+    }
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAF9FC] text-[#252238] dark:bg-slate-950 dark:text-slate-100">
@@ -295,10 +348,20 @@ export function AuthCallbackPage() {
                   Please wait a moment while we verify your account.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
                 <p role="status" aria-live="polite" className="text-sm text-[#777486] dark:text-slate-300">
                   {statusMessage}
                 </p>
+                {showRefresh && (
+                  <Button
+                    type="button"
+                    onClick={() => void handleRefresh()}
+                    disabled={isRefreshing}
+                    className="w-full"
+                  >
+                    {isRefreshing ? 'Refreshing…' : 'Refresh'}
+                  </Button>
+                )}
               </CardContent>
             </>
           )}
