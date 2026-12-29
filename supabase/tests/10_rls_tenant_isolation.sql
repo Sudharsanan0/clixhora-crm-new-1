@@ -116,7 +116,7 @@ select is_empty(
   $$ update public.organizations set name = 'Hacked' where id = '11111111-1111-4111-8111-111111111102' returning 1 $$,
   'Test Realty user cannot UPDATE Test Academy organization'
 );
--- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
+-- Changed 2026-12-28 per senior decision: organizations DELETE revoked from anon/authenticated (QA 3B-3 Stage 4 condition)
 select throws_ok(
   $$ delete from public.organizations where id = '11111111-1111-4111-8111-111111111102' $$,
   '42501', null, 'Test Realty user cannot DELETE Test Academy organization'

@@ -541,7 +541,7 @@ select is((select count(*)::int from public.audit_logs), 2, 'QA: Platform user a
 -- Changed 2026-12-28 per senior decision: log_audit is internal-only (QA 3B-3 Stage 4 condition)
 select throws_ok(
   $$ select public.log_audit(null, 'platform.check', 'system', 'ok') $$,
-  '42501', null, 'QA: Platform user aal2 can call log_audit with null org (direct call denied)'
+  '42501', null, 'QA: Platform user aal2 cannot call log_audit directly (direct call denied)'
 );
 reset role;
 set local request.jwt.claims = '{"sub":"ffffffff-ffff-4fff-8fff-fffffffffff1","role":"authenticated","aal":"aal2"}';

@@ -167,7 +167,7 @@ select throws_ok(
     )
   $$,
   '42501', null,
-  'Org member can call log_audit for own organization (direct call denied)'
+  'Org member cannot call log_audit directly (direct call denied)'
 );
 reset role;
 set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1","role":"authenticated","aal":"aal1"}';
