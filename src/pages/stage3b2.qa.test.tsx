@@ -430,7 +430,27 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
       });
 
       mockGetSession.mockResolvedValue({ data: { session: makeSession({ userId: 'user-xss' }) } });
-      mockRpc.mockResolvedValue({ data: maliciousAdminAccess, error: null });
+      mockRpc.mockImplementation((fn: string) => {
+        if (fn === 'org_member_directory') {
+          return Promise.resolve({
+            data: [
+              {
+                membership_id: 'mem-xss',
+                user_id: 'user-xss',
+                full_name: maliciousFullName,
+                email: 'xss@example.com',
+                role_key: 'owner',
+                role_name: 'Owner',
+                portal_type: 'admin',
+                status: 'active',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: maliciousAdminAccess, error: null });
+      });
 
       const { container } = render(
         <MemoryRouter initialEntries={['/organization/employees']}>
@@ -465,7 +485,27 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
     it('cannot submit roleKey "owner" even if the DOM <select> option value is tampered with', async () => {
       const user = userEvent.setup();
       mockGetSession.mockResolvedValue({ data: { session: makeSession({ userId: 'user-owner' }) } });
-      mockRpc.mockResolvedValue({ data: adminAccess, error: null });
+      mockRpc.mockImplementation((fn: string) => {
+        if (fn === 'org_member_directory') {
+          return Promise.resolve({
+            data: [
+              {
+                membership_id: 'mem-1',
+                user_id: 'user-owner',
+                full_name: 'Owner Name',
+                email: 'owner@example.com',
+                role_key: 'owner',
+                role_name: 'Owner',
+                portal_type: 'admin',
+                status: 'active',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: adminAccess, error: null });
+      });
 
       render(
         <MemoryRouter initialEntries={['/organization/employees']}>
@@ -550,7 +590,27 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
       // Changed per QA B-5
       const user = userEvent.setup();
       mockGetSession.mockResolvedValue({ data: { session: makeSession({ userId: 'user-owner' }) } });
-      mockRpc.mockResolvedValue({ data: adminAccess, error: null });
+      mockRpc.mockImplementation((fn: string) => {
+        if (fn === 'org_member_directory') {
+          return Promise.resolve({
+            data: [
+              {
+                membership_id: 'mem-1',
+                user_id: 'user-owner',
+                full_name: 'Owner Name',
+                email: 'owner@example.com',
+                role_key: 'owner',
+                role_name: 'Owner',
+                portal_type: 'admin',
+                status: 'active',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: adminAccess, error: null });
+      });
       mockInvoke.mockResolvedValue({
         data: null,
         error: {
@@ -580,7 +640,27 @@ describe('Stage 3B-2 Independent QA Adversarial Suite', () => {
     it('shows server message for 409 and wait message for 500', async () => {
       const user = userEvent.setup();
       mockGetSession.mockResolvedValue({ data: { session: makeSession({ userId: 'user-owner' }) } });
-      mockRpc.mockResolvedValue({ data: adminAccess, error: null });
+      mockRpc.mockImplementation((fn: string) => {
+        if (fn === 'org_member_directory') {
+          return Promise.resolve({
+            data: [
+              {
+                membership_id: 'mem-1',
+                user_id: 'user-owner',
+                full_name: 'Owner Name',
+                email: 'owner@example.com',
+                role_key: 'owner',
+                role_name: 'Owner',
+                portal_type: 'admin',
+                status: 'active',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: adminAccess, error: null });
+      });
       mockInvoke.mockResolvedValueOnce({
         data: null,
         error: {

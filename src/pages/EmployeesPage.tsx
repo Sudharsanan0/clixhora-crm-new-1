@@ -10,6 +10,8 @@ import { supabase } from '@/lib/supabase';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const WAIT_RETRY_MESSAGE = 'Please wait a minute and try again.';
+export const FORBIDDEN_MEMBERS_MESSAGE = "You don't have access to this list";
+export const UNABLE_TO_LOAD_MEMBERS_MESSAGE = 'Unable to load members';
 const UNABLE_TO_PROCESS_MESSAGE = 'Unable to process invitation';
 
 interface OrgRole {
@@ -22,24 +24,78 @@ interface MemberRow {
   id: string;
   userId: string;
   name: string;
-  email: string | null;
+  email: string;
   roleName: string;
   roleKey: string;
   portalType: PortalType;
   status: string;
 }
 
-interface RawMembership {
-  id: string;
+interface RawDirectoryMember {
+  membership_id: string;
   user_id: string;
+  full_name: string | null;
+  email: string;
+  role_key: string;
+  role_name: string;
   portal_type: PortalType;
   status: string;
-  role: { id: string; key: string; name: string } | { id: string; key: string; name: string }[] | null;
+  created_at: string;
 }
 
-interface RawProfile {
-  id: string;
-  full_name: string | null;
+async function fetchEmployeesDirectory(orgId: string): Promise<
+  | { ok: true; members: MemberRow[]; roles: OrgRole[] }
+  | { ok: false; message: string }
+> {
+  const [directoryRes, rolesRes] = await Promise.all([
+    (
+      supabase.rpc as unknown as (
+        fn: string,
+        args: { p_org: string },
+      ) => Promise<{ data: unknown; error: { code?: unknown; message?: string } | null }>
+    )('org_member_directory', { p_org: orgId }),
+    supabase
+      .from('roles')
+      .select('id, key, name')
+      .eq('organization_id', orgId)
+      .order('name', { ascending: true }),
+  ]);
+
+  if (directoryRes.error) {
+    const code = (directoryRes.error as { code?: unknown }).code;
+    return {
+      ok: false,
+      message: code === '42501' ? FORBIDDEN_MEMBERS_MESSAGE : UNABLE_TO_LOAD_MEMBERS_MESSAGE,
+    };
+  }
+
+  if (rolesRes.error) {
+    return {
+      ok: false,
+      message: UNABLE_TO_LOAD_MEMBERS_MESSAGE,
+    };
+  }
+
+  const rawDirectory = (Array.isArray(directoryRes.data)
+    ? directoryRes.data
+    : []) as unknown as RawDirectoryMember[];
+  const rawRoles = (Array.isArray(rolesRes.data) ? rolesRes.data : []) as unknown as OrgRole[];
+
+  const mappedMembers: MemberRow[] = rawDirectory.map((row) => {
+    const trimmedName = row.full_name?.trim() ?? '';
+    return {
+      id: row.membership_id,
+      userId: row.user_id,
+      name: trimmedName || row.email,
+      email: row.email,
+      roleName: row.role_name || row.role_key || 'Unknown',
+      roleKey: row.role_key ?? '',
+      portalType: row.portal_type,
+      status: row.status,
+    };
+  });
+
+  return { ok: true, members: mappedMembers, roles: rawRoles };
 }
 
 function getStatusBadgeClasses(status: string): string {
@@ -111,7 +167,7 @@ export function EmployeesPage() {
 
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [roles, setRoles] = useState<OrgRole[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => currentOrg !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -126,6 +182,33 @@ export function EmployeesPage() {
     [roles],
   );
 
+  const applyDirectoryResult = useCallback(
+    (
+      result:
+        | { ok: true; members: MemberRow[]; roles: OrgRole[] }
+        | { ok: false; message: string },
+    ) => {
+      if (!result.ok) {
+        setLoadError(result.message);
+        setMembers([]);
+        setRoles([]);
+        return;
+      }
+
+      setLoadError(null);
+      setRoles(result.roles);
+      setMembers(result.members);
+      setSelectedRoleKey((prev) => {
+        if (prev && result.roles.some((r) => r.key === prev && r.key !== 'owner')) {
+          return prev;
+        }
+        const firstInvitable = result.roles.find((r) => r.key !== 'owner');
+        return firstInvitable?.key ?? '';
+      });
+    },
+    [],
+  );
+
   const loadData = useCallback(async () => {
     if (!currentOrg) {
       setLoading(false);
@@ -135,79 +218,39 @@ export function EmployeesPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [membershipsRes, rolesRes] = await Promise.all([
-        supabase
-          .from('organization_memberships')
-          .select('id, user_id, portal_type, status, role:roles(id, key, name)')
-          .eq('organization_id', currentOrg.id),
-        supabase
-          .from('roles')
-          .select('id, key, name')
-          .eq('organization_id', currentOrg.id)
-          .order('name', { ascending: true }),
-      ]);
-
-      if (membershipsRes.error || rolesRes.error) {
-        setLoadError('Could not load employees for this workspace. Please try again.');
-        setMembers([]);
-        setRoles([]);
-        return;
-      }
-
-      const rawMemberships = (membershipsRes.data ?? []) as unknown as RawMembership[];
-      const rawRoles = (rolesRes.data ?? []) as unknown as OrgRole[];
-      setRoles(rawRoles);
-
-      const userIds = Array.from(new Set(rawMemberships.map((m) => m.user_id)));
-      const profileMap = new Map<string, string>();
-      if (userIds.length > 0) {
-        const profilesRes = await supabase
-          .from('profiles')
-          .select('id, full_name')
-          .in('id', userIds);
-        if (!profilesRes.error && Array.isArray(profilesRes.data)) {
-          for (const profile of profilesRes.data as unknown as RawProfile[]) {
-            if (profile.id && profile.full_name) {
-              profileMap.set(profile.id, profile.full_name);
-            }
-          }
-        }
-      }
-
-      const mappedMembers: MemberRow[] = rawMemberships.map((row) => {
-        const roleInfo = Array.isArray(row.role) ? row.role[0] : row.role;
-        return {
-          id: row.id,
-          userId: row.user_id,
-          name: profileMap.get(row.user_id) ?? 'Pending member',
-          email: null,
-          roleName: roleInfo?.name ?? roleInfo?.key ?? 'Unknown',
-          roleKey: roleInfo?.key ?? '',
-          portalType: row.portal_type,
-          status: row.status,
-        };
-      });
-
-      setMembers(mappedMembers);
-
-      setSelectedRoleKey((prev) => {
-        if (prev && rawRoles.some((r) => r.key === prev && r.key !== 'owner')) {
-          return prev;
-        }
-        const firstInvitable = rawRoles.find((r) => r.key !== 'owner');
-        return firstInvitable?.key ?? '';
-      });
+      const result = await fetchEmployeesDirectory(currentOrg.id);
+      applyDirectoryResult(result);
     } catch {
-      setLoadError('Could not load employees for this workspace. Please try again.');
+      setLoadError(UNABLE_TO_LOAD_MEMBERS_MESSAGE);
       setMembers([]);
+      setRoles([]);
     } finally {
       setLoading(false);
     }
-  }, [currentOrg]);
+  }, [applyDirectoryResult, currentOrg]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    if (!currentOrg) return;
+
+    let active = true;
+    fetchEmployeesDirectory(currentOrg.id)
+      .then((result) => {
+        if (!active) return;
+        applyDirectoryResult(result);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLoadError(UNABLE_TO_LOAD_MEMBERS_MESSAGE);
+        setMembers([]);
+        setRoles([]);
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [applyDirectoryResult, currentOrg]);
 
   function openInviteDialog() {
     setInviteEmail('');
@@ -342,44 +385,39 @@ export function EmployeesPage() {
               No members found for this workspace yet.
             </p>
           ) : (
-            <div className="space-y-3">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      <th className="py-2.5 pr-4">Name</th>
-                      <th className="py-2.5 pr-4">Email</th>
-                      <th className="py-2.5 pr-4">Role</th>
-                      <th className="py-2.5">Status</th>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    <th className="py-2.5 pr-4">Name</th>
+                    <th className="py-2.5 pr-4">Email</th>
+                    <th className="py-2.5 pr-4">Role</th>
+                    <th className="py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {members.map((member) => (
+                    <tr key={member.id}>
+                      <td className="py-3 pr-4 font-medium text-slate-900 dark:text-slate-100">
+                        {member.name}
+                      </td>
+                      <td className="py-3 pr-4 text-slate-700 dark:text-slate-300">
+                        {member.email}
+                      </td>
+                      <td className="py-3 pr-4 text-slate-700 dark:text-slate-200">
+                        {member.roleName}
+                      </td>
+                      <td className="py-3">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${getStatusBadgeClasses(member.status)}`}
+                        >
+                          {member.status}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {members.map((member) => (
-                      <tr key={member.id}>
-                        <td className="py-3 pr-4 font-medium text-slate-900 dark:text-slate-100">
-                          {member.name}
-                        </td>
-                        <td className="py-3 pr-4 text-slate-500 dark:text-slate-400">
-                          {member.email ?? '—'}
-                        </td>
-                        <td className="py-3 pr-4 text-slate-700 dark:text-slate-200">
-                          {member.roleName}
-                        </td>
-                        <td className="py-3">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${getStatusBadgeClasses(member.status)}`}
-                          >
-                            {member.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Email addresses are not exposed by the workspace directory table yet.
-              </p>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </CardContent>

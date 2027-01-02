@@ -453,7 +453,38 @@ describe('Stage 3B-2: Signup, Callback, Accept Invite, Employees, and 3B-1 QA fi
 
     it('never offers owner role, sends exact invite-employee payload, and shows wait message on 429', async () => {
       mockGetSession.mockResolvedValue({ data: { session: makeSession() }, error: null });
-      mockRpc.mockResolvedValue({ data: adminAccess, error: null });
+      mockRpc.mockImplementation(async (fn: string) => {
+        if (fn === 'org_member_directory') {
+          return {
+            data: [
+              {
+                membership_id: 'mem-1',
+                user_id: 'user-owner',
+                full_name: 'Sudha Owner',
+                email: 'owner@example.com',
+                role_key: 'owner',
+                role_name: 'Owner',
+                portal_type: 'admin',
+                status: 'active',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+              {
+                membership_id: 'mem-2',
+                user_id: 'user-emp',
+                full_name: null,
+                email: 'invited@example.com',
+                role_key: 'sales_executive',
+                role_name: 'Sales Executive',
+                portal_type: 'employee',
+                status: 'invited',
+                created_at: '2026-12-02T00:00:00Z',
+              },
+            ],
+            error: null,
+          };
+        }
+        return { data: adminAccess, error: null };
+      });
 
       const user = userEvent.setup();
       render(

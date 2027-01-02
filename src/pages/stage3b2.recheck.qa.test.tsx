@@ -157,7 +157,27 @@ describe('Stage 3B-2 Re-check Adversarial Suite (B-5, B-6, B-7)', () => {
       mockGetSession.mockResolvedValue({
         data: { session: makeSession({ userId: 'user-owner' }) },
       });
-      mockRpc.mockResolvedValue({ data: adminAccess, error: null });
+      mockRpc.mockImplementation((fn: string) => {
+        if (fn === 'org_member_directory') {
+          return Promise.resolve({
+            data: [
+              {
+                membership_id: 'mem-1',
+                user_id: 'user-owner',
+                full_name: 'Owner Name',
+                email: 'owner@example.com',
+                role_key: 'owner',
+                role_name: 'Owner',
+                portal_type: 'admin',
+                status: 'active',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: adminAccess, error: null });
+      });
 
       render(
         <MemoryRouter initialEntries={['/organization/employees']}>
